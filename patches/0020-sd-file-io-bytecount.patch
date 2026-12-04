@@ -1,0 +1,143 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1457,20 +1457,27 @@
+   char *buf_8 = (char *)spi_buffer;
+   FRESULT res;
+   UINT size;
++  UINT len;
+   // Write SxP file
+   if (format == FMT_S1P_FILE){
+     s_file_format = s1_file_param;
+     // write sxp header (not write NULL terminate at end)
+     res = f_write(f, s1_file_header, sizeof(s1_file_header)-1, &size);
++    if (res == FR_OK && size != (UINT)(sizeof(s1_file_header)-1))
++      res = FR_DENIED;
+   } else {
+     s_file_format = s2_file_param;
+     // Write s2p header (not write NULL terminate at end)
+     res = f_write(f, s2_file_header, sizeof(s2_file_header)-1, &size);
++    if (res == FR_OK && size != (UINT)(sizeof(s2_file_header)-1))
++      res = FR_DENIED;
+   }
+   // Write all points data
+   for (int i = 0; i < sweep_points && res == FR_OK; i++) {
+-    size = plot_printf(buf_8, 128, s_file_format, getFrequency(i), measured[0][i][0], measured[0][i][1], measured[1][i][0], measured[1][i][1]);
+-    res = f_write(f, buf_8, size, &size);
++    len = plot_printf(buf_8, 128, s_file_format, getFrequency(i), measured[0][i][0], measured[0][i][1], measured[1][i][0], measured[1][i][1]);
++    res = f_write(f, buf_8, len, &size);
++    if (res == FR_OK && size != len)
++      res = FR_DENIED;
+   }
+   return res;
+ }
+@@ -1579,11 +1586,15 @@
+   UINT size;
+   uint16_t *buf_16 = (uint16_t *)spi_buffer;
+   FRESULT res = f_write(f, bmp_header_v4, sizeof(bmp_header_v4), &size); // Write header struct
++  if (res == FR_OK && size != sizeof(bmp_header_v4))
++    res = FR_DENIED;
+   lcd_set_background(LCD_SWEEP_LINE_COLOR);
+   for (int y = LCD_HEIGHT-1; y >= 0 && res == FR_OK; y--) {
+     lcd_read_memory(0, y, LCD_WIDTH, 1, buf_16);
+     swap_bytes(buf_16, LCD_WIDTH);
+     res = f_write(f, buf_16, LCD_WIDTH*sizeof(uint16_t), &size);
++    if (res == FR_OK && size != LCD_WIDTH*sizeof(uint16_t))
++      res = FR_DENIED;
+     lcd_fill(LCD_WIDTH-1, y, 1, 1);
+   }
+   return res;
+@@ -1594,9 +1605,11 @@
+   UINT size;
+   uint16_t *buf_16 = (uint16_t *)spi_buffer; // prepare buffer
+   FRESULT res = f_read(f, (void *)buf_16, sizeof(bmp_header_v4), &size); // read header
+-  if (res != FR_OK || buf_16[9] != LCD_WIDTH || buf_16[11] != LCD_HEIGHT || buf_16[14] != 16) return "Format err";
+-  for (int y = LCD_HEIGHT-1; y >=0 && res == FR_OK; y--) {
++  if (res != FR_OK || size != sizeof(bmp_header_v4) ||
++      buf_16[9] != LCD_WIDTH || buf_16[11] != LCD_HEIGHT || buf_16[14] != 16) return "Format err";
++  for (int y = LCD_HEIGHT-1; y >=0; y--) {
+     res = f_read(f, (void *)buf_16, LCD_WIDTH * sizeof(uint16_t), &size);
++    if (res != FR_OK || size != LCD_WIDTH * sizeof(uint16_t)) return "Format err";
+     swap_bytes(buf_16, LCD_WIDTH);
+     lcd_bulk(0, y, LCD_WIDTH, 1);
+   }
+@@ -1686,9 +1699,12 @@
+ static FILE_SAVE_CALLBACK(save_tiff) {
+   (void)format;
+   UINT size;
++  UINT len;
+   uint16_t *buf_16 = (uint16_t *)spi_buffer;
+   char *buf_8;
+   FRESULT res = f_write(f, tif_header, sizeof(tif_header), &size); // Write header struct
++  if (res == FR_OK && size != sizeof(tif_header))
++    res = FR_DENIED;
+   lcd_set_background(LCD_SWEEP_LINE_COLOR);
+   for (int y = 0; y < LCD_HEIGHT && res == FR_OK; y++) {
+     // Use 128 bytes offset for RGB888 data
+@@ -1704,7 +1720,10 @@
+       buf_8[3*x + 2] = (color<<3) & 0xF8;// if (buf_8[3*x + 2] < 0) buf_8[3*x + 2]+= 7;
+   }
+     size = packbits(buf_8, (char *)buf_16, LCD_WIDTH * 3);
+-    res = f_write(f, buf_16, size, &size);
++    len = size;
++    res = f_write(f, buf_16, len, &size);
++    if (res == FR_OK && size != len)
++      res = FR_DENIED;
+     lcd_fill(LCD_WIDTH-1, y, 1, 1);
+ }
+   return res;
+@@ -1759,8 +1778,10 @@
+   FRESULT res;
+   // Header from RAM, arrays from the live flash record.
+   res = f_write(f, &current_props, PROPS_HEADER_SIZE, &size);
+-  if (res != FR_OK || size != PROPS_HEADER_SIZE)
+-    return res;
++  // A short write (disk full) must fail like the writes below, not return the
++  // FR_OK FatFs reports for a partial transfer.
++  if (res != FR_OK || size != (UINT)PROPS_HEADER_SIZE)
++    return res ? res : FR_DENIED;
+   const uint32_t arrays = CAL_SLOT_POINTS_ADDR(cal_active_slot_index());
+   res = f_write(f, (const void *)arrays, PROPS_CAL_SIZE, &size);
+   if (res != FR_OK || size != (UINT)PROPS_CAL_SIZE)
+@@ -1800,17 +1821,27 @@
+   uint32_t magic;
+   if (fno->fsize != PROPS_RECORD_SIZE)
+     return "Format err";
++  // Byte counts are checked like load_cal_read() does: FatFs can report FR_OK
++  // with fewer bytes transferred, which would leave the header partly stale
++  // and shift the offset the arrays are streamed from.
+   if (f_read(f, &magic, sizeof(magic), &size) != FR_OK ||
+-      magic != PROPERTIES_MAGIC)
++      size != sizeof(magic) || magic != PROPERTIES_MAGIC)
+     return "Format err";
+   if (f_read(f, (char *)&current_props + sizeof(magic),
+-             PROPS_HEADER_SIZE - sizeof(magic), &size) != FR_OK)
++             PROPS_HEADER_SIZE - sizeof(magic), &size) != FR_OK ||
++      size != (UINT)(PROPS_HEADER_SIZE - sizeof(magic)))
+     return "Format err";
+   // Stream the remaining arrays into the live record. They must not be read
+   // into flash directly, so cal_record_read_arrays() uses a small stack chunk.
+   load_cal_file = f;
+-  if (cal_record_read_arrays(load_cal_read) != 0)
++  if (cal_record_read_arrays(load_cal_read) != 0) {
++    // The arrays went to the free slot and are only swapped in on success, so
++    // the live record is untouched; roll the header back so current_props
++    // stays in sync with the still-active record (mirrors caldata_recall()).
++    memcpy(&current_props, (const void *)CAL_SLOT_HDR_ADDR(cal_active_slot_index()),
++           PROPS_HEADER_SIZE);
+     return "Format err";
++  }
+   load_properties(NO_SAVE_SLOT);
+   return NULL;
+ }
+--- a/nanovna.h
++++ b/nanovna.h
+@@ -1452,6 +1452,9 @@
+ // Flash address of a slot's calibration arrays (used for SD save).
+ #define CAL_SLOT_POINTS_ADDR(slot) \
+   (SAVE_PROP_CONFIG_ADDR + (uint32_t)(slot) * SAVE_PROP_CONFIG_SIZE + PROPS_CAL_OFFSET)
++// Flash address of a slot's record header (used for SD load rollback).
++#define CAL_SLOT_HDR_ADDR(slot) \
++  (SAVE_PROP_CONFIG_ADDR + (uint32_t)(slot) * SAVE_PROP_CONFIG_SIZE)
+ // Rebuild the live record from an external image, read in chunks.
+ int cal_record_read_arrays(int (*read_fn)(void *buf, uint32_t len));
+ // Zero the live record's arrays.
