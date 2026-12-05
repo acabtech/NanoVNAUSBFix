@@ -79,17 +79,22 @@ need 7z
 need patch
 need make
 need arm-none-eabi-gcc
+need flock
 
 mkdir -p "$CACHE" "$DIST"
 
-if [[ ! -f "$TARBALL" ]]; then
-  echo "==> downloading upstream ${UPSTREAM_TAG} (${UPSTREAM_COMMIT:0:12})"
-  curl -L --fail --retry 3 -o "$TARBALL.part" "$UPSTREAM_URL"
-  mv "$TARBALL.part" "$TARBALL"
-fi
+(
+  flock 9
+  if [[ ! -f "$TARBALL" ]]; then
+    echo "==> downloading upstream ${UPSTREAM_TAG} (${UPSTREAM_COMMIT:0:12})"
+    tmp="$TARBALL.part.$$"
+    curl -L --fail --retry 3 -o "$tmp" "$UPSTREAM_URL"
+    mv "$tmp" "$TARBALL"
+  fi
 
-echo "==> verifying upstream tarball"
-echo "${UPSTREAM_SHA256}  ${TARBALL}" | sha256sum -c -
+  echo "==> verifying upstream tarball"
+  echo "${UPSTREAM_SHA256}  ${TARBALL}" | sha256sum -c -
+) 9>"$CACHE/NanoVNA-H-${UPSTREAM_VERSION}.lock"
 
 echo "==> preparing work tree: $WORK"
 rm -rf "$WORK"

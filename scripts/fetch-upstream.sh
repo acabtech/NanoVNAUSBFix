@@ -13,14 +13,19 @@ OUT="$ROOT/build/upstream"
 
 command -v curl >/dev/null || { echo "missing curl" >&2; exit 1; }
 command -v 7z >/dev/null || { echo "missing 7z" >&2; exit 1; }
+command -v flock >/dev/null || { echo "missing flock" >&2; exit 1; }
 
 mkdir -p "$CACHE"
 TARBALL="$CACHE/NanoVNA-H-${VERSION}.tar.gz"
-if [[ ! -f "$TARBALL" ]]; then
-  curl -L --fail --retry 3 -o "$TARBALL.part" "$URL"
-  mv "$TARBALL.part" "$TARBALL"
-fi
-echo "${SHA256}  ${TARBALL}" | sha256sum -c -
+(
+  flock 9
+  if [[ ! -f "$TARBALL" ]]; then
+    tmp="$TARBALL.part.$$"
+    curl -L --fail --retry 3 -o "$tmp" "$URL"
+    mv "$tmp" "$TARBALL"
+  fi
+  echo "${SHA256}  ${TARBALL}" | sha256sum -c -
+) 9>"$CACHE/NanoVNA-H-${VERSION}.lock"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

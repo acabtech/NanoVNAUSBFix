@@ -11,7 +11,8 @@ official:
 unofficial:
 	./scripts/build.sh unofficial
 
-dist: all verify
+dist: all
+	$(MAKE) verify
 
 verify:
 	./scripts/verify.sh
