@@ -1,0 +1,17 @@
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -240,11 +240,13 @@
+     return -1;
+ 
+   current_props.magic = PROPERTIES_MAGIC;
++  // Invalidate cached validity before erase+write so a failed write cannot
++  // leave a stale "valid" bit for an erased/corrupt slot.
++  checksum_ok &= ~(1 << id);
+   // Copy the live working record into the user slot, arrays included.
+   if (cal_record_write((int)id, cal_active_slot, -1, NULL) < 0)
+     return -1;
+ 
+-  checksum_ok &= ~(1 << id);
+   lastsaveid = id;
+   return 0;
+ }

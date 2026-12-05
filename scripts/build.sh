@@ -24,6 +24,7 @@ case "$VARIANT" in
   official)
     PATCHES=(
       patches/0001-usb-clock-pclk.patch
+      patches/0021-config-save-flash-status.patch
       patches/0014-flash1-reduce-cal-slots.patch
       patches/0015-official-ui-two-slots.patch
     )
@@ -44,12 +45,14 @@ case "$VARIANT" in
       patches/0010-ram3-measure-memory.patch
       patches/0011-ram4-trace-index.patch
       patches/0012-ram8-headless.patch
+      patches/0021-config-save-flash-status.patch
       patches/0013-ram6-flash-backed-cal-data.patch
       patches/0016-flash1-unofficial-three-records.patch
       patches/0017-unofficial-build-o2.patch
       patches/0018-cal-recall-pingpong.patch
       patches/0019-cal-export-checksum.patch
       patches/0020-sd-file-io-bytecount.patch
+      patches/0022-caldata-save-invalidate-cache.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)

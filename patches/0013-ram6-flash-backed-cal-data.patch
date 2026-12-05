@@ -382,7 +382,7 @@ diff -ruN a/hardware.h b/hardware.h
 @@ -208,6 +208,9 @@
  void flash_erase_pages(uint32_t page_address, uint32_t size);
  // Write data
- void flash_program_half_word_buffer(uint16_t* dst, uint16_t *data, uint16_t size);
+ int flash_program_half_word_buffer(uint16_t* dst, uint16_t *data, uint16_t size);
 +// RAM-6: program one half-word into already-erased flash (no erase).
 +// Returns 0 on success, -1 if the destination half-word is not blank.
 +int flash_program_half_word_noerase(uint16_t *dst, uint16_t value);
