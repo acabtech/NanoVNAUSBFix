@@ -49,6 +49,7 @@ case "$VARIANT" in
       patches/0017-unofficial-build-o2.patch
       patches/0018-cal-recall-pingpong.patch
       patches/0019-cal-export-checksum.patch
+      patches/0020-sd-file-io-bytecount.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
