@@ -1,0 +1,14 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1506,9 +1506,9 @@
+         stop  = freq;                                                      // last set as stop
+         measured[0][count][0] = my_atof(args[1]);
+         measured[0][count][1] = my_atof(args[2]);                          // get S11 data
+-        if (format == FMT_S2P_FILE && nargs >= 4) {
++        if (format == FMT_S2P_FILE && nargs >= 5) {
+           measured[1][count][0] = my_atof(args[3]);
+-          measured[1][count][1] = my_atof(args[4]);                        // get S11 data
++          measured[1][count][1] = my_atof(args[4]);                        // get S21 data
+         } else {
+           measured[1][count][0] = 0.0f;
+           measured[1][count][1] = 0.0f;                                    // get S11 data

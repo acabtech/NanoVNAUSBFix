@@ -27,6 +27,7 @@ case "$VARIANT" in
       patches/0021-config-save-flash-status.patch
       patches/0014-flash1-reduce-cal-slots.patch
       patches/0015-official-ui-two-slots.patch
+      patches/0023-load-snp-nargs-guard.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}-USB-PCLK"
     MAKE_ARGS=(TARGET=F072)
@@ -53,6 +54,7 @@ case "$VARIANT" in
       patches/0019-cal-export-checksum.patch
       patches/0020-sd-file-io-bytecount.patch
       patches/0022-caldata-save-invalidate-cache.patch
+      patches/0023-load-snp-nargs-guard.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
