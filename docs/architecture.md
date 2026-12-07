@@ -71,6 +71,15 @@ The interrupt path only frames bytes and queues one command. Command execution
 happens in the sweep thread between sweeps. That keeps VNA state access out of
 interrupt context and lets `:VNA:SWE:EXEC` perform a real measurement.
 
+Because the bulk-OUT callback runs in the USB ISR while the sweep thread
+consumes the command, the handoff is explicit: `usbtmc_process()` snapshots the
+command into a private buffer under `osalSysLock()`, and the ISR drops a new
+`DEV_DEP_MSG_OUT` (instead of overwriting the shared buffer) while the previous
+command is still unconsumed. A `REQUEST_DEV_DEP_MSG_IN` with `transferSize == 0`
+is treated as a protocol violation: the request is dropped and any pending
+response is abandoned, so the response channel and the display resume instead of
+looping zero-length chunks.
+
 ### Shell output routing
 
 The stock shell writes through one global `shell_stream`. v0.1.0 temporarily
