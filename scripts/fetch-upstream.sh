@@ -22,6 +22,12 @@ TARBALL="$CACHE/NanoVNA-H-${VERSION}.tar.gz"
   if [[ ! -f "$TARBALL" ]]; then
     tmp="$TARBALL.part.$$"
     curl -L --fail --retry 3 -o "$tmp" "$URL"
+    # Verify before promoting: a bad download must never become the cache entry.
+    if ! echo "${SHA256}  ${tmp}" | sha256sum -c - >/dev/null; then
+      echo "error: checksum mismatch on downloaded tarball" >&2
+      rm -f "$tmp"
+      exit 1
+    fi
     mv "$tmp" "$TARBALL"
   fi
   echo "${SHA256}  ${TARBALL}" | sha256sum -c -

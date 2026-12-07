@@ -56,6 +56,7 @@ case "$VARIANT" in
       patches/0022-caldata-save-invalidate-cache.patch
       patches/0023-load-snp-nargs-guard.patch
       patches/0024-usbtmc-transport-robustness.patch
+      patches/0025-sd-tiff-bin-bytecount.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
@@ -95,6 +96,12 @@ mkdir -p "$CACHE" "$DIST"
     echo "==> downloading upstream ${UPSTREAM_TAG} (${UPSTREAM_COMMIT:0:12})"
     tmp="$TARBALL.part.$$"
     curl -L --fail --retry 3 -o "$tmp" "$UPSTREAM_URL"
+    # Verify before promoting: a bad download must never become the cache entry.
+    if ! echo "${UPSTREAM_SHA256}  ${tmp}" | sha256sum -c - >/dev/null; then
+      echo "error: checksum mismatch on downloaded tarball" >&2
+      rm -f "$tmp"
+      exit 1
+    fi
     mv "$tmp" "$TARBALL"
   fi
 
