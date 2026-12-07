@@ -1,0 +1,74 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -100,6 +100,18 @@
+ 
+ /* Queue a response and start it if the host is already waiting. */
+ static void usbtmc_start_response(USBDriver *usbp, uint32_t requested) {
++  if (requested == 0) {
++    /* Protocol violation: a zero transferSize can never make progress and
++       would loop zero-length chunks without advancing the offset, wedging
++       the response channel and the UI (usbtmc_response_pending). Drop the
++       request and abandon any pending response so both recover; a later
++       valid request is answered with a zero-length EOM message. */
++    usbtmc_in_pending = false;
++    usbtmc_resp_ready = false;
++    usbtmc_resp_len = 0;
++    usbtmc_resp_offset = 0;
++    return;
++  }
+   if (!usbtmc_resp_ready || usbtmc_tx_busy) {
+     return;
+   }
+@@ -172,8 +184,15 @@
+         left = 0;
+         break;
+       }
+-      usbtmc_msg_bad = false;
+-      usbtmc_cmd_len = 0;
++      if (usbtmc_cmd_ready) {
++        /* The main loop has not consumed the previous command yet: drop
++           this message instead of overwriting the shared command buffer
++           under it (there is no queue). */
++        usbtmc_msg_bad = true;
++      } else {
++        usbtmc_msg_bad = false;
++        usbtmc_cmd_len = 0;
++      }
+       usbtmc_msg_remaining = (uint32_t)p[4] |
+                              ((uint32_t)p[5] << 8) |
+                              ((uint32_t)p[6] << 16) |
+@@ -274,14 +293,31 @@
+ }
+ 
+ void usbtmc_process(void) {
++  static char exec_buf[USBTMC_MAX_CMD];
++
++  /* Snapshot the pending command while interrupts are masked: the bulk-OUT
++     callback runs in the USB ISR and shares usbtmc_cmd_buf/usbtmc_cmd_len
++     with this main-loop context, so execution must use a private copy. */
++  bool exec = false;
++  uint32_t len = 0;
++  osalSysLock();
+   if (usbtmc_cmd_ready) {
+     usbtmc_cmd_ready = false;
+-    usbtmc_cmd_buf[usbtmc_cmd_len] = 0;
++    len = usbtmc_cmd_len;
++    if (len > USBTMC_MAX_CMD - 1) {
++      len = USBTMC_MAX_CMD - 1;
++    }
++    memcpy(exec_buf, (const void *)usbtmc_cmd_buf, len);
++    exec = true;
++  }
++  osalSysUnlock();
++
++  if (exec) {
++    exec_buf[len] = 0;
+ 
+-    int n = vna_usb_scpi_exec((char *)usbtmc_cmd_buf,
++    int n = vna_usb_scpi_exec(exec_buf,
+                               (char *)(USBTMC_RESP_BUF + 12),
+                               USBTMC_MAX_RESP);
+-    usbtmc_cmd_len = 0;
+     if (n < 0) {
+       n = 0;
+     }
