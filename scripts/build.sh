@@ -56,6 +56,7 @@ case "$VARIANT" in
       patches/0022-caldata-save-invalidate-cache.patch
       patches/0023-load-snp-nargs-guard.patch
       patches/0024-usbtmc-concurrency.patch
+      patches/0025-sd-tiff-bin-bytecount.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)

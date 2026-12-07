@@ -1,0 +1,37 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1737,7 +1737,7 @@
+   FRESULT res = f_read(f, (void *)buf_16, sizeof(tif_header), &size); // read header
+   // Quick check for valid (not parse TIFF, use hardcoded values, for less code size)
+   // Check header id, width, height, compression (pass only self saved images)
+-  if (res != FR_OK ||
++  if (res != FR_OK || size != sizeof(tif_header) ||   // short header read leaves stale bytes
+         buf_16[0] != 0x4949 ||       // Check header ID
+         buf_16[9] != LCD_WIDTH ||    // Check Width
+         buf_16[15] != LCD_HEIGHT ||  // Check Height
+@@ -1746,10 +1746,12 @@
+     // Unpack RLE compression sequence
+     for (int x = 0; x < LCD_WIDTH * 3;) {
+       int8_t data[2]; res = f_read(f, data, 2, &size);  // Read count and value
++      if (res != FR_OK || size != 2) return "Format err"; // short read: data[] is uninitialized
+       int count = data[0];                                    // count
+       buf_8[x++] = data[1];                                   // copy first value
+       if (count > 0) {                                        // if count > 0 need read additional values
+         res = f_read(f, &buf_8[x], count, &size);
++        if (res != FR_OK || size != (UINT)count) return "Format err"; // never filled bytes
+         x+= count;
+       } else while (count++ < 0) buf_8[x++] = data[1];        // if count < 0 need repeat value -count times
+     }
+@@ -1856,7 +1858,11 @@
+ //  START_PROFILE
+   const char *src = (const char*)FLASH_START_ADDRESS;
+   const uint32_t total = FLASH_TOTAL_SIZE;
+-  return f_write(f, src, total, &size);
++  FRESULT res = f_write(f, src, total, &size);
++  // A short write (disk full) reports FR_OK but truncates the dump.
++  if (res != FR_OK)
++    return res;
++  return (size != total) ? FR_DENIED : FR_OK;
+ //  STOP_PROFILE
+ }
+ #endif
