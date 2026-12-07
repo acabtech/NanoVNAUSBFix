@@ -55,7 +55,7 @@ while (( $# )); do
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
     -*) echo "error: unknown option: $1" >&2; usage; exit 2 ;;
-    *) FILE="$1" ;;
+    *) [[ -z "$FILE" ]] || { echo "error: only one firmware file may be given" >&2; exit 2; }; FILE="$1" ;;
   esac
   shift
 done

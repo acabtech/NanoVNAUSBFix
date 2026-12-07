@@ -95,6 +95,12 @@ mkdir -p "$CACHE" "$DIST"
     echo "==> downloading upstream ${UPSTREAM_TAG} (${UPSTREAM_COMMIT:0:12})"
     tmp="$TARBALL.part.$$"
     curl -L --fail --retry 3 -o "$tmp" "$UPSTREAM_URL"
+    # Verify before promoting: a bad download must never become the cache entry.
+    if ! echo "${UPSTREAM_SHA256}  ${tmp}" | sha256sum -c - >/dev/null; then
+      echo "error: checksum mismatch on downloaded tarball" >&2
+      rm -f "$tmp"
+      exit 1
+    fi
     mv "$tmp" "$TARBALL"
   fi
 
