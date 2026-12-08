@@ -1,0 +1,13 @@
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -193,6 +193,10 @@
+   const uint32_t type_size = PROPS_CAL_SIZE / CAL_TYPE_COUNT;
+   int t;
+ 
++  // Invalidate the cached validity before the destructive erase+program, so a
++  // failed write (or one that returns -1 mid-way) can never leave a stale
++  // "valid" bit over erased/partial flash for any caller.
++  checksum_ok &= ~(1 << dst_slot);
+   // Erase the destination pages, then program the header.
+   flash_erase_pages(dst, PROPS_RECORD_SIZE);
+   if (flash_program_noerase(dst, &current_props, PROPS_HEADER_SIZE) < 0)

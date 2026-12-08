@@ -1,0 +1,17 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1831,8 +1831,13 @@
+     return "Format err";
+   if (f_read(f, (char *)&current_props + sizeof(magic),
+              PROPS_HEADER_SIZE - sizeof(magic), &size) != FR_OK ||
+-      size != (UINT)(PROPS_HEADER_SIZE - sizeof(magic)))
++      size != (UINT)(PROPS_HEADER_SIZE - sizeof(magic))) {
++    // The header may be partly overwritten; put the still-active record's
++    // header back so RAM stays in sync with flash.
++    memcpy(&current_props, (const void *)CAL_SLOT_HDR_ADDR(cal_active_slot_index()),
++           PROPS_HEADER_SIZE);
+     return "Format err";
++  }
+   // Stream the remaining arrays into the live record. They must not be read
+   // into flash directly, so cal_record_read_arrays() uses a small stack chunk.
+   load_cal_file = f;
