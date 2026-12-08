@@ -1,0 +1,69 @@
+--- a/NANOVNA_STM32_F072/flash.c
++++ b/NANOVNA_STM32_F072/flash.c
+@@ -78,8 +78,8 @@
+ }
+ 
+ // RAM-6: program a half-word into already-erased flash, without erasing first.
+-// Returns 0 on success, -1 if the destination is not blank (a stale page would
+-// otherwise silently corrupt the calibration record).
++// Returns 0 on success, -1 if the destination is not blank, if the program
++// operation reports an error, or if the readback does not match.
+ int flash_program_half_word_noerase(uint16_t *dst, uint16_t value)
+ {
+   flash_unlock();
+@@ -91,5 +91,9 @@
+   *p = value;
+   flash_wait_for_last_operation();
+   FLASH->CR &= ~FLASH_CR_PG;
++  if ((FLASH->SR & (FLASH_SR_PGERR | FLASH_SR_WRPRTERR)) || *p != value) {
++    FLASH->SR = FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR;
++    return -1;
++  }
+   return 0;
+ }
+--- a/NANOVNA_STM32_F303/flash.c
++++ b/NANOVNA_STM32_F303/flash.c
+@@ -57,7 +57,8 @@
+ }
+ 
+ // RAM-6: program a half-word into already-erased flash, without erasing first.
+-// Returns 0 on success, -1 if the destination is not blank.
++// Returns 0 on success, -1 if the destination is not blank, if the program
++// operation reports an error, or if the readback does not match.
+ int flash_program_half_word_noerase(uint16_t *dst, uint16_t value)
+ {
+   flash_unlock();
+@@ -69,5 +70,9 @@
+   *p = value;
+   flash_wait_for_last_operation();
+   FLASH->CR&=~FLASH_CR_PG;
++  if ((FLASH->SR & (FLASH_SR_PGERR | FLASH_SR_WRPRTERR)) || *p != value) {
++    FLASH->SR = FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR;
++    return -1;
++  }
+   return 0;
+ }
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -154,6 +154,10 @@
+   const uint32_t point_size = type_size / SWEEP_POINTS_MAX;
+   int i, t;
+ 
++  // Invalidate the cached validity before the destructive erase+program, so a
++  // failed transform can never leave a stale "valid" bit over erased/partial
++  // flash (same as cal_record_write()).
++  checksum_ok &= ~(1 << dst_slot);
+   flash_erase_pages(dst, PROPS_RECORD_SIZE);
+   if (flash_program_noerase(dst, &current_props, PROPS_HEADER_SIZE) < 0)
+     return -1;
+@@ -366,6 +370,10 @@
+   uint32_t remaining = PROPS_CAL_SIZE;
+ 
+   current_props.magic = PROPERTIES_MAGIC;
++  // Invalidate the cached validity for the staging slot up front: a failed
++  // read or program mid-stream must not leave a stale "valid" bit over
++  // erased/partial flash (same as cal_record_write()).
++  checksum_ok &= ~(1 << cal_free_slot);
+   flash_erase_pages(dst, PROPS_RECORD_SIZE);
+   if (flash_program_noerase(dst, &current_props, PROPS_HEADER_SIZE) < 0)
+     return -1;
