@@ -1,0 +1,25 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -101,16 +101,12 @@
+ /* Queue a response and start it if the host is already waiting. */
+ static void usbtmc_start_response(USBDriver *usbp, uint32_t requested) {
+   if (requested == 0) {
+-    /* Protocol violation: a zero transferSize can never make progress and
+-       would loop zero-length chunks without advancing the offset, wedging
+-       the response channel and the UI (usbtmc_response_pending). Drop the
+-       request and abandon any pending response so both recover; a later
+-       valid request is answered with a zero-length EOM message. */
+-    usbtmc_in_pending = false;
+-    usbtmc_resp_ready = false;
+-    usbtmc_resp_len = 0;
+-    usbtmc_resp_offset = 0;
+-    return;
++    /* A zero transferSize can never make progress on its own. Treat it as a
++       one-byte request instead of dropping it: the host still gets a BULK IN
++       answer, the pending response is preserved, and the window keeps
++       advancing so neither the transport nor the UI (gated on
++       usbtmc_response_pending) can wedge. */
++    requested = 1;
+   }
+   if (!usbtmc_resp_ready || usbtmc_tx_busy) {
+     return;

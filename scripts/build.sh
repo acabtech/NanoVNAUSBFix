@@ -59,6 +59,7 @@ case "$VARIANT" in
       patches/0025-sd-tiff-bin-bytecount.patch
       patches/0026-cal-record-write-invalidate.patch
       patches/0027-load-cal-header-rollback.patch
+      patches/0028-usbtmc-zero-length-progress.patch
     )
     ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
