@@ -33,8 +33,13 @@ PACKAGES=(
   "extra/os/x86_64/arm-none-eabi-gcc-16.2.0-1-x86_64.pkg.tar.zst|a/arm-none-eabi-gcc/arm-none-eabi-gcc-16.2.0-1-x86_64.pkg.tar.zst|b3fca2319f030bafe17873b4cbcaef3d643043a99f18317cc2793bcaf563b702"
 )
 
-echo "==> installing host packages for the build"
-pacman -Syu --noconfirm --needed curl 7zip
+# The host packages are normally provided by the CI container image. On a
+# user's machine --install-deps installs them per-platform first and sets
+# NANOVNA_SKIP_HOST_DEPS=1, so this never triggers a full system upgrade.
+if [[ "${NANOVNA_SKIP_HOST_DEPS:-0}" != "1" ]]; then
+  echo "==> installing host packages for the build"
+  pacman -Syu --noconfirm --needed curl 7zip
+fi
 
 mkdir -p "$PKG_CACHE"
 files=()

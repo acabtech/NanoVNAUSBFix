@@ -130,8 +130,18 @@ recovery_require_pinned_toolchain() {
   [[ "$version" == "$RECOVERY_EXPECTED_GCC" ]] && return 0
 
   if [[ "$RECOVERY_INSTALL_DEPS" == "1" ]]; then
+    # The pinned toolchain packages are Arch packages installed with pacman.
+    # Check that up front instead of dying inside the installer with
+    # "pacman: command not found".
+    recovery_have pacman ||
+      recovery_die "the pinned arm-none-eabi-gcc $RECOVERY_EXPECTED_GCC toolchain is installed with pacman (Arch); install it manually on this system"
+    # Host packages the installer needs, per-platform and without the full
+    # system upgrade ci-install-toolchain.sh performs in its CI container.
+    recovery_install_repo_pkg curl curl curl
+    recovery_install_repo_pkg 7z p7zip p7zip-full
     recovery_log "installing pinned arm-none-eabi-gcc $RECOVERY_EXPECTED_GCC"
     recovery_as_root env \
+      NANOVNA_SKIP_HOST_DEPS=1 \
       PKG_CACHE="${PKG_CACHE:-/var/cache/nanovna-toolchain}" \
       "$RECOVERY_ROOT/scripts/ci-install-toolchain.sh"
     version="$(recovery_gcc_version)"
@@ -155,13 +165,15 @@ recovery_check_image() {
   [[ -f "$file" ]] || recovery_die "missing firmware: $file"
 
   RECOVERY_IMAGE_SIZE="$(stat -c%s "$file")"
-  if (( RECOVERY_IMAGE_SIZE == 0 || RECOVERY_IMAGE_SIZE > RECOVERY_FLASH_MAX )); then
-    recovery_die "$file is $RECOVERY_IMAGE_SIZE bytes; expected 1..$RECOVERY_FLASH_MAX"
+  if (( RECOVERY_IMAGE_SIZE < 8 || RECOVERY_IMAGE_SIZE > RECOVERY_FLASH_MAX )); then
+    recovery_die "$file is $RECOVERY_IMAGE_SIZE bytes; expected 8..$RECOVERY_FLASH_MAX"
   fi
 
   # Validate the Cortex-M vector table so a .hex/.elf or unrelated file is
   # rejected before it reaches the target.
   read -r sp reset < <(od -An -tx4 -N8 "$file")
+  sp=${sp:-0}
+  reset=${reset:-0}
   if (( 0x$sp < 0x20000000 || 0x$sp > 0x20004000 )); then
     recovery_die "$file does not start with a valid Cortex-M stack pointer (0x$sp)"
   fi
