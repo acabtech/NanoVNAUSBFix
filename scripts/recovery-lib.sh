@@ -142,7 +142,7 @@ recovery_require_pinned_toolchain() {
     recovery_log "installing pinned arm-none-eabi-gcc $RECOVERY_EXPECTED_GCC"
     recovery_as_root env \
       NANOVNA_SKIP_HOST_DEPS=1 \
-      PKG_CACHE="${PKG_CACHE:-/var/cache/nanovna-toolchain}" \
+      PKG_CACHE="${PKG_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/nanovna-toolchain}" \
       "$RECOVERY_ROOT/scripts/ci-install-toolchain.sh"
     version="$(recovery_gcc_version)"
     [[ "$version" == "$RECOVERY_EXPECTED_GCC" ]] ||
