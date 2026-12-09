@@ -24,6 +24,11 @@ if ! command -v "$RIGLOL" >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! command -v timeout >/dev/null 2>&1; then
+  echo "error: 'timeout' not found; every SCPI command runs under it; install coreutils" >&2
+  exit 1
+fi
+
 echo "# $BASELINE_LABEL SCPI baseline"
 echo "# selector: $SELECTOR"
 echo "# date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"

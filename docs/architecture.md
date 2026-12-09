@@ -76,9 +76,10 @@ consumes the command, the handoff is explicit: `usbtmc_process()` snapshots the
 command into a private buffer under `osalSysLock()`, and the ISR drops a new
 `DEV_DEP_MSG_OUT` (instead of overwriting the shared buffer) while the previous
 command is still unconsumed. A `REQUEST_DEV_DEP_MSG_IN` with `transferSize == 0`
-is treated as a protocol violation: the request is dropped and any pending
-response is abandoned, so the response channel and the display resume instead of
-looping zero-length chunks.
+is treated as a protocol violation: it is answered with a header-only
+zero-length EOM message while the pending response is preserved untouched, so
+the response channel and the display resume instead of looping zero-length
+chunks and a later valid request still receives the unconsumed response.
 
 ### Shell output routing
 
