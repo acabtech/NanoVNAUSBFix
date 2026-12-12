@@ -77,9 +77,12 @@ command into a private buffer under `osalSysLock()`, and the ISR drops a new
 `DEV_DEP_MSG_OUT` (instead of overwriting the shared buffer) while the previous
 command is still unconsumed. A `REQUEST_DEV_DEP_MSG_IN` with `transferSize == 0`
 is treated as a protocol violation: it is answered with a header-only
-zero-length EOM message while the pending response is preserved untouched, so
-the response channel and the display resume instead of looping zero-length
-chunks and a later valid request still receives the unconsumed response.
+zero-length EOM message while a real pending response is preserved untouched,
+so the response channel and the display resume instead of looping zero-length
+chunks and a later valid request still receives the unconsumed response. The
+fabricated empty response that `usbtmc_process()` queues for a query that
+produced no data (`resp_ready` with `resp_len == 0`) is cleared by the same
+reply, so `usbtmc_response_pending()` cannot stay true and freeze the UI.
 
 ### Shell output routing
 

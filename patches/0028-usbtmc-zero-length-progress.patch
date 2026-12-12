@@ -1,6 +1,6 @@
 --- a/usbtmc.c
 +++ b/usbtmc.c
-@@ -100,16 +100,31 @@
+@@ -100,16 +100,40 @@
  
  /* Queue a response and start it if the host is already waiting. */
  static void usbtmc_start_response(USBDriver *usbp, uint32_t requested) {
@@ -15,7 +15,7 @@
 -       valid request is answered with a zero-length EOM message. */
 +    /* Protocol violation: a zero transferSize can never make progress.
 +       Answer with a header-only zero-length EOM message so the host still
-+       gets a BULK IN reply, but leave the pending response untouched: a
++       gets a BULK IN reply, but keep a real pending response untouched: a
 +       later valid request receives it, and neither the transport nor the
 +       UI (gated on usbtmc_response_pending) can wedge. */
 +    uint8_t *h = USBTMC_RESP_BUF;
@@ -37,6 +37,15 @@
 -    usbtmc_resp_len = 0;
 -    usbtmc_resp_offset = 0;
 +    usbStartTransmitI(usbp, USBTMC_BULK_IN_EP, USBTMC_RESP_BUF, 12);
++    if (usbtmc_resp_len == 0) {
++      /* The pending response is the fabricated empty one from
++         usbtmc_process() (resp_ready with len 0 for a query that produced
++         no data): the header-only EOM above fully answers it, so clear it
++         or usbtmc_response_pending() stays true forever and wedges the
++         UI. A real response (len > 0) stays preserved above. */
++      usbtmc_resp_ready = false;
++      usbtmc_resp_offset = 0;
++    }
      return;
    }
    if (!usbtmc_resp_ready || usbtmc_tx_busy) {
