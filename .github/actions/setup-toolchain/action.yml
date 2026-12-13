@@ -9,8 +9,8 @@ runs:
     # The pacman package cache makes the pinned cross-toolchain install
     # offline after the first run. build/cache is the upstream NanoVNA-H
     # tarball downloaded by scripts/build.sh. The key names every pinned
-    # version plus the upstream tarball SHA-256 from scripts/build.sh, so a
-    # bump invalidates the cache instead of silently reusing stale assets.
+    # version plus the upstream tarball SHA-256 from scripts/upstream-pin.sh, so
+    # a bump invalidates the cache instead of silently reusing stale assets.
     - name: Restore toolchain and source caches
       uses: actions/cache@v4
       with:
