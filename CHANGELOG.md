@@ -93,6 +93,10 @@ Work in progress; entries are added as milestones land.
 
 ### Changed
 
+- Project identity bumped from `1.3.1-omariglol` to `1.3.2-omariglol` across
+  `PROJECT_VERSION`, artifact filenames, scripts, docs and templates.
+  `0030-release-identity.patch` updates `USBFIX_RELEASE` so `*IDN?` matches the
+  artifacts; the upstream `VERSION` pin stays `1.2.50`.
 - Project identity bumped from `1.3.0-omariglol` to `1.3.1-omariglol` across
   `PROJECT_VERSION`, `USBFIX_RELEASE`, artifact filenames, scripts, docs and
   the issue/release templates.
