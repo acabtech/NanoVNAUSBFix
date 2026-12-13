@@ -37,12 +37,12 @@ UNOFFICIAL_FLASH0_LIMIT=110592 # flash0 108k
 
 # RAM budgets. Warn when free SRAM drops below 1 KiB and fail below 200 bytes.
 # RAM-2/RAM-3 raised the unofficial image from 12 to 316 bytes free, so it now
-# clears the floor. CI still sets RAM_ALLOW_LOW=1 for the frozen official image
-# and as a one-off bench override; remove that allowance after the next official
-# baseline rebuild.
+# clears the floor. CI sets RAM_ALLOW_LOW_OFFICIAL=1 for the frozen official
+# image only; remove that allowance after the next official baseline rebuild.
+# The unofficial flavor is never exempt, so a regression there still fails.
 RAM_WARN_FREE=1024
 RAM_MIN_FREE=200
-RAM_ALLOW_LOW="${RAM_ALLOW_LOW:-0}"
+RAM_ALLOW_LOW_OFFICIAL="${RAM_ALLOW_LOW_OFFICIAL:-0}"
 
 check_variant() {
   local variant="$1"
@@ -55,7 +55,7 @@ check_variant() {
   local elf="$dir/$artifact.elf"
 
   echo "==> checking $variant"
-  for file in "$bin" "$hex" "$elf" "$dir/SHA256SUMS"; do
+  for file in "$bin" "$hex" "$elf" "$dir/$artifact.map" "$dir/SHA256SUMS"; do
     if [[ ! -s "$file" ]]; then
       echo "  missing or empty: $file" >&2
       FAIL=1
@@ -82,8 +82,8 @@ check_variant() {
     if [[ -n "$bss_end" && -n "$ram_end" ]]; then
       free_ram=$((16#$ram_end - 16#$bss_end))
       if (( free_ram < RAM_MIN_FREE )); then
-        if [[ "$RAM_ALLOW_LOW" == "1" ]]; then
-          echo "  WARNING: only ${free_ram} bytes of RAM free (floor ${RAM_MIN_FREE}); allowed by RAM_ALLOW_LOW=1" >&2
+        if [[ "$variant" == official && "$RAM_ALLOW_LOW_OFFICIAL" == "1" ]]; then
+          echo "  WARNING: only ${free_ram} bytes of RAM free (floor ${RAM_MIN_FREE}); allowed by RAM_ALLOW_LOW_OFFICIAL=1 for the frozen official image" >&2
         else
           echo "  only ${free_ram} bytes of RAM free, below the ${RAM_MIN_FREE}-byte floor" >&2
           FAIL=1

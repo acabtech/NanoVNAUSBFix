@@ -40,11 +40,11 @@ jobs:
       - name: Install pinned toolchain
         uses: ./.github/actions/setup-toolchain
       - name: Build and verify
-        # Temporary allowance: the unofficial image is still below the 200-byte
-        # RAM floor until RAM-2/RAM-6 land. Remove this once free RAM is above
-        # the floor so the hard failure is enforced again.
+        # Temporary allowance for the frozen official image only; the
+        # unofficial image is above the 200-byte RAM floor and still fails
+        # hard. Remove this after the next official baseline rebuild.
         env:
-          RAM_ALLOW_LOW: "1"
+          RAM_ALLOW_LOW_OFFICIAL: "1"
         run: make dist
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
