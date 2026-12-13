@@ -11,9 +11,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VARIANT="${1:-official}"
-# Project release identity used in artifact filenames. This is independent of
-# UPSTREAM_VERSION, which stays pinned to the tarball we patch.
-PROJECT_VERSION="1.3.1-omariglol"
+# Project release identity used in artifact filenames (single-sourced). This is
+# independent of UPSTREAM_VERSION, which stays pinned to the tarball we patch.
+source "$ROOT/scripts/lib-version.sh"
 UPSTREAM_VERSION="1.2.50"
 UPSTREAM_TAG="1.2.50"
 UPSTREAM_COMMIT="816495ebc8ca022149787ec2f9e058d6ce3bcb3b"
@@ -29,7 +29,7 @@ case "$VARIANT" in
       patches/0015-official-ui-two-slots.patch
       patches/0023-load-snp-nargs-guard.patch
     )
-    ARTIFACT="NanoVNA-H-${PROJECT_VERSION}-USB-PCLK"
+    ARTIFACT="$OFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072)
     ;;
   unofficial)
@@ -62,7 +62,7 @@ case "$VARIANT" in
       patches/0028-usbtmc-zero-length-progress.patch
       patches/0029-flash-write-failure-reporting.patch
     )
-    ARTIFACT="NanoVNA-H-${PROJECT_VERSION}"
+    ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
     ;;
   *)

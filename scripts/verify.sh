@@ -7,6 +7,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST="$ROOT/dist"
 FAIL=0
 
+# Artifact base names come from the single-sourced release identity so a
+# version bump in scripts/lib-version.sh cannot leave this script behind.
+source "$ROOT/scripts/lib-version.sh"
+
 # Preflight: symbol inspection below must not silently pass on a missing or
 # broken toolchain, so fail closed before any nm call.
 command -v arm-none-eabi-nm >/dev/null 2>&1 || {
@@ -101,11 +105,11 @@ check_variant() {
   }
 }
 
-check_variant official NanoVNA-H-1.3.1-omariglol-USB-PCLK "$OFFICIAL_MAX" "$OFFICIAL_FLASH0_LIMIT"
-check_variant unofficial NanoVNA-H-1.3.1-omariglol "$UNOFFICIAL_MAX" "$UNOFFICIAL_FLASH0_LIMIT"
+check_variant official "$OFFICIAL_ARTIFACT" "$OFFICIAL_MAX" "$OFFICIAL_FLASH0_LIMIT"
+check_variant unofficial "$UNOFFICIAL_ARTIFACT" "$UNOFFICIAL_MAX" "$UNOFFICIAL_FLASH0_LIMIT"
 
-unofficial_elf="$DIST/unofficial/NanoVNA-H-1.3.1-omariglol.elf"
-official_elf="$DIST/official/NanoVNA-H-1.3.1-omariglol-USB-PCLK.elf"
+unofficial_elf="$DIST/unofficial/$UNOFFICIAL_ARTIFACT.elf"
+official_elf="$DIST/official/$OFFICIAL_ARTIFACT.elf"
 
 # Read the symbol tables once. Piping `nm` directly into `grep -q` is racy under
 # `set -o pipefail`: grep exits on the first match, nm dies of SIGPIPE and the
@@ -135,8 +139,8 @@ fi
 if (( ! FAIL )); then
   (
     cd "$DIST"
-    for file in official/*.bin official/*.hex official/*.elf \
-                unofficial/*.bin unofficial/*.hex unofficial/*.elf; do
+    for file in official/*.bin official/*.hex official/*.elf official/*.map \
+                unofficial/*.bin unofficial/*.hex unofficial/*.elf unofficial/*.map; do
       sha256sum "$file" | sed 's|  .*/|  |'
     done > SHA256SUMS
   )
