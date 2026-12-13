@@ -43,6 +43,11 @@ recovery_install_repo_pkg() {
   # $1 = command, $2 = Arch package, $3 = Debian package
   local cmd="$1" arch="$2" deb="$3" pm
   recovery_have "$cmd" && return 0
+  # Installing packages is privileged and only happens when the user opted in
+  # with --install-deps; a plain recovery run must never touch the package
+  # manager (which on apt also means a sudo apt-get update).
+  [[ "$RECOVERY_INSTALL_DEPS" == "1" ]] ||
+    recovery_die "missing $cmd; rerun with --install-deps (or install '$arch'/'$deb')"
   pm="$(recovery_pm)"
   case "$pm" in
     pacman)
@@ -65,6 +70,8 @@ recovery_install_repo_pkg() {
 
 recovery_install_stm32flash() {
   recovery_have stm32flash && return 0
+  [[ "$RECOVERY_INSTALL_DEPS" == "1" ]] ||
+    recovery_die "missing stm32flash; rerun with --install-deps (or install it manually)"
   local pm helper tmp
   pm="$(recovery_pm)"
 
