@@ -1,5 +1,4 @@
 SHELL := /bin/bash
-VERSION ?= 1.2.50
 
 .PHONY: all official unofficial dist verify clean fetch help recover recover-uart
 
