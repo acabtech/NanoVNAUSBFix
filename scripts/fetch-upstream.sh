@@ -5,33 +5,31 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.2.50"
-URL="https://github.com/hugen79/NanoVNA-H/archive/refs/tags/${VERSION}.tar.gz"
-SHA256="3db755b50c84e9c426957882ea9c0c5506febc1310c179a680a1fef9918389ee"
+source "$ROOT/scripts/upstream-pin.sh"
 CACHE="$ROOT/build/cache"
 OUT="$ROOT/build/upstream"
 
-command -v curl >/dev/null || { echo "missing curl" >&2; exit 1; }
-command -v 7z >/dev/null || { echo "missing 7z" >&2; exit 1; }
-command -v flock >/dev/null || { echo "missing flock" >&2; exit 1; }
+for tool in curl 7z flock sha256sum tar; do
+  command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
+done
 
 mkdir -p "$CACHE"
-TARBALL="$CACHE/NanoVNA-H-${VERSION}.tar.gz"
+TARBALL="$CACHE/NanoVNA-H-${UPSTREAM_VERSION}.tar.gz"
 (
   flock 9
   if [[ ! -f "$TARBALL" ]]; then
     tmp="$TARBALL.part.$$"
-    curl -L --fail --retry 3 -o "$tmp" "$URL"
+    curl -L --fail --retry 3 -o "$tmp" "$UPSTREAM_URL"
     # Verify before promoting: a bad download must never become the cache entry.
-    if ! echo "${SHA256}  ${tmp}" | sha256sum -c - >/dev/null; then
+    if ! echo "${UPSTREAM_SHA256}  ${tmp}" | sha256sum -c - >/dev/null; then
       echo "error: checksum mismatch on downloaded tarball" >&2
       rm -f "$tmp"
       exit 1
     fi
     mv "$tmp" "$TARBALL"
   fi
-  echo "${SHA256}  ${TARBALL}" | sha256sum -c -
-) 9>"$CACHE/NanoVNA-H-${VERSION}.lock"
+  echo "${UPSTREAM_SHA256}  ${TARBALL}" | sha256sum -c -
+) 9>"$CACHE/NanoVNA-H-${UPSTREAM_VERSION}.lock"
 
 rm -rf "$OUT"
 mkdir -p "$OUT"
