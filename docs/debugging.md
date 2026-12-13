@@ -30,7 +30,7 @@ The script defaults to the official recovery image:
 To flash the unofficial image:
 
 ```bash
-./scripts/recover-openocd.sh dist/unofficial/NanoVNA-H-1.3.1-omariglol.bin
+./scripts/recover-openocd.sh dist/unofficial/NanoVNA-H-1.3.2-omariglol.bin
 ```
 
 If the application has disabled SWD or the MCU is not stopping, add
@@ -59,7 +59,7 @@ Manual equivalent:
 
 ```bash
 sudo openocd -f interface/stlink.cfg -f target/stm32f0x.cfg \
-  -c "program {dist/official/NanoVNA-H-1.3.1-omariglol-USB-PCLK.bin} \
+  -c "program {dist/official/NanoVNA-H-1.3.2-omariglol-USB-PCLK.bin} \
       0x08000000 verify reset exit"
 ```
 
@@ -68,7 +68,7 @@ STM32CubeProgrammer to remove protection first:
 
 ```bash
 STM32_Programmer_CLI -c port=SWD mode=UR -e all \
-  -w dist/official/NanoVNA-H-1.3.1-omariglol-USB-PCLK.bin 0x08000000 -v -rst
+  -w dist/official/NanoVNA-H-1.3.2-omariglol-USB-PCLK.bin 0x08000000 -v -rst
 ```
 
 After recovery, set BOOT0 back to GND/low and power-cycle.
@@ -93,7 +93,7 @@ parts; verify which pads your board exposes before soldering.
 ./scripts/recover-uart.sh -p /dev/ttyUSB0
 # unofficial image:
 ./scripts/recover-uart.sh -p /dev/ttyUSB0 \
-  dist/unofficial/NanoVNA-H-1.3.1-omariglol.bin
+  dist/unofficial/NanoVNA-H-1.3.2-omariglol.bin
 ```
 
 The script installs `stm32flash` automatically: the repo package on Debian, and
@@ -118,9 +118,9 @@ Both release ELFs are built with `-ggdb` and `-fstack-usage`, so they contain
 debug symbols and per-function static stack estimates.
 
 - Official ELF:
-  `dist/official/NanoVNA-H-1.3.1-omariglol-USB-PCLK.elf`
+  `dist/official/NanoVNA-H-1.3.2-omariglol-USB-PCLK.elf`
 - Unofficial ELF:
-  `dist/unofficial/NanoVNA-H-1.3.1-omariglol.elf`
+  `dist/unofficial/NanoVNA-H-1.3.2-omariglol.elf`
 
 ### Runtime stack high-water mark
 
@@ -176,7 +176,7 @@ openocd -f interface/stlink.cfg -f target/stm32f0x.cfg
 Terminal 2, load the matching ELF:
 
 ```bash
-arm-none-eabi-gdb dist/unofficial/NanoVNA-H-1.3.1-omariglol.elf
+arm-none-eabi-gdb dist/unofficial/NanoVNA-H-1.3.2-omariglol.elf
 (gdb) target extended-remote :3333
 (gdb) monitor reset halt
 (gdb) break cal_done
@@ -225,7 +225,7 @@ The frame is `R0 R1 R2 R3 R12 LR PC xPSR`; word 6 (`PC`) is the faulting
 instruction. Map it back to source:
 
 ```bash
-arm-none-eabi-addr2line -e dist/unofficial/NanoVNA-H-1.3.1-omariglol.elf \
+arm-none-eabi-addr2line -e dist/unofficial/NanoVNA-H-1.3.2-omariglol.elf \
   -f -C 0x0800b374
 ```
 

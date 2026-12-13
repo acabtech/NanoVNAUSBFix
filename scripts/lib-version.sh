@@ -5,7 +5,7 @@
 # a version bump propagates everywhere instead of drifting between scripts.
 # shellcheck shell=bash
 
-PROJECT_VERSION="1.3.1-omariglol"
+PROJECT_VERSION="1.3.2-omariglol"
 # shellcheck disable=SC2034  # consumed by the scripts that source this file
 OFFICIAL_ARTIFACT="NanoVNA-H-${PROJECT_VERSION}-USB-PCLK"
 # shellcheck disable=SC2034

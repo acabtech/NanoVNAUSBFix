@@ -4,6 +4,8 @@
 # shellcheck shell=bash
 
 RECOVERY_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Artifact base names come from the single-sourced release identity.
+source "$RECOVERY_ROOT/scripts/lib-version.sh"
 RECOVERY_EXPECTED_GCC="16.2.0"
 # Largest image region any flavor can produce since FLASH-1: the official
 # flash0 is 114 KiB. Recovery accepts either flavor, so the limit is the larger
@@ -195,10 +197,10 @@ recovery_resolve_image() {
   if [[ -z "$file" ]]; then
     case "$flavor" in
       official)
-        file="$RECOVERY_ROOT/dist/official/NanoVNA-H-1.3.1-omariglol-USB-PCLK.bin"
+        file="$RECOVERY_ROOT/dist/official/$OFFICIAL_ARTIFACT.bin"
         ;;
       unofficial)
-        file="$RECOVERY_ROOT/dist/unofficial/NanoVNA-H-1.3.1-omariglol.bin"
+        file="$RECOVERY_ROOT/dist/unofficial/$UNOFFICIAL_ARTIFACT.bin"
         ;;
       *)
         recovery_die "unknown flavor: $flavor"
