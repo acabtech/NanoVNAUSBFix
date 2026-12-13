@@ -53,8 +53,10 @@ jobs:
             dist/official/*.bin
             dist/official/*.hex
             dist/official/*.elf
+            dist/official/*.map
             dist/unofficial/*.bin
             dist/unofficial/*.hex
             dist/unofficial/*.elf
+            dist/unofficial/*.map
             dist/SHA256SUMS
           if-no-files-found: error
