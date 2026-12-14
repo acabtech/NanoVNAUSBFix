@@ -1,0 +1,53 @@
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -359,6 +359,9 @@
+  * `read(buf, len)` must return 0 on success. The header is taken from
+  * `current_props`; only the calibration arrays are read from the source. Data
+  * is streamed through a small stack buffer so no 4 KB staging is required.
++ * The image ends with the record's checksum word: it is read and verified
++ * against the programmed bytes before the record becomes live, so a corrupted
++ * file is rejected exactly like an invalid flash record would be.
+  */
+ int cal_record_read_arrays(int (*read_fn)(void *buf, uint32_t len))
+ {
+@@ -390,6 +393,16 @@
+ 
+   {
+     uint32_t sum = checksum((const void *)dst, PROPS_RECORD_SIZE - sizeof(uint32_t));
++    // The record image ends with the checksum word the SD save writes. Read it
++    // back and compare it with the sum over the bytes just programmed, so a
++    // corrupted file is rejected before it can become the live record (the
++    // same check cal_record_valid() applies on the flash path). The slot swap
++    // below must only happen once the record matches its own checksum.
++    uint32_t stored;
++    if (read_fn(&stored, sizeof(stored)) != 0)
++      return -1;
++    if (stored != sum)
++      return -1;
+     if (flash_program_noerase(dst + PROPS_CHECKSUM_OFFSET, &sum, sizeof(sum)) < 0)
+       return -1;
+   }
+--- a/ui.c
++++ b/ui.c
+@@ -1840,6 +1840,9 @@
+   }
+   // Stream the remaining arrays into the live record. They must not be read
+   // into flash directly, so cal_record_read_arrays() uses a small stack chunk.
++  // It also reads the file's trailing checksum word and verifies it against
++  // the bytes just programmed before the record becomes live, so a corrupted
++  // file fails here with the live record untouched.
+   load_cal_file = f;
+   if (cal_record_read_arrays(load_cal_read) != 0) {
+     // The arrays went to the free slot and are only swapped in on success, so
+--- a/nanovna.h
++++ b/nanovna.h
+@@ -1455,7 +1455,8 @@
+ // Flash address of a slot's record header (used for SD load rollback).
+ #define CAL_SLOT_HDR_ADDR(slot) \
+   (SAVE_PROP_CONFIG_ADDR + (uint32_t)(slot) * SAVE_PROP_CONFIG_SIZE)
+-// Rebuild the live record from an external image, read in chunks.
++// Rebuild the live record from an external record image (header + arrays +
++// trailing checksum word, which is validated), read in chunks.
+ int cal_record_read_arrays(int (*read_fn)(void *buf, uint32_t len));
+ // Zero the live record's arrays.
+ int cal_clear_record(void);

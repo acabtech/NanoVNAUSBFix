@@ -186,6 +186,12 @@ export (`0019-cal-export-checksum.patch`) stopped 4 bytes short of
 were rejected by `load_cal` (and by the official firmware). The export now
 appends the checksum recomputed over the bytes it writes.
 
+The SD `.cal` load path also trusted the file contents once the size and magic
+matched: `cal_record_read_arrays()` never read the file's trailing checksum
+word, so a corrupted file could become the live calibration. `0032` now reads
+and validates that word against the bytes just programmed before the record
+goes live, matching the `cal_record_valid()` check on the flash path.
+
 A two-record in-place design (one user profile plus one working record, edited
 through a 2 KiB page-staging buffer) was prototyped and rejected: `cal_done()`
 must read all five 808-byte error-term arrays to derive Es/Er/Et, and those

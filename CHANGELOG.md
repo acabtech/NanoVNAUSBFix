@@ -133,6 +133,15 @@ Work in progress; entries are added as milestones land.
 
 ### Fixed
 
+- Fixed `.cal` file load accepting corrupted records (`0032-load-cal-checksum-validate.patch`,
+  issue #55): `load_cal` checked only the file size and `PROPERTIES_MAGIC`, so
+  a file with a corrupted header or calibration arrays loaded silently and
+  became the live calibration. `cal_record_read_arrays()` now also reads the
+  file's trailing 4-byte checksum word and compares it with the checksum
+  recomputed over the bytes just programmed — the same accumulation `save_cal`
+  writes and `cal_record_valid()` enforces on the flash path — before the
+  staging record becomes live, so a mismatch is reported as `Format err` with
+  the previous record untouched.
 - Fixed two USBTMC bulk-out receive bugs (`0031-usbtmc-bulkout-pad-overflow.patch`):
   the parser now skips the 0–3 bytes of 4-byte alignment padding that senders
   append after the `bTransferSize` payload (the Linux host rounds the transfer
