@@ -38,9 +38,9 @@ USBTMC interface class (`0xFE`/`0x03`), not by a different product ID.
 | `:SYST:SER?` | 24 hex digits | MCU unique ID |
 
 The error queue holds up to eight entries and uses standard SCPI codes:
-`-113` undefined header, `-109` missing parameter, `-222` data out of range
-and `-200` execution error. `:SYST:ERR?` returns `0,"No error"` when the queue
-is empty.
+`-113` undefined header, `-109` missing parameter, `-222` data out of range,
+`-200` execution error and `-223` too much data. `:SYST:ERR?` returns
+`0,"No error"` when the queue is empty.
 
 ## Sweep control
 
@@ -199,10 +199,23 @@ the same code onto the error queue:
 -113,"Undefined header"
 -109,"Missing parameter"
 -222,"Data out of range"
+-223,"Too much data"
 ```
 
 The queue is read with `:SYST:ERR?` and cleared by `*CLS`. Malformed commands
 never wedge the transport; every path returns a parseable response.
+
+## Bulk-out framing notes
+
+- Senders pad `DEV_DEP_MSG_OUT` data to a 4-byte boundary after the
+  `bTransferSize` payload (the Linux host rounds the transfer up in
+  `usbtmc_write`, per the USBTMC specification). The firmware skips those
+  0–3 alignment bytes before parsing the next message header, so several
+  messages concatenated into one transfer are parsed correctly.
+- A command longer than 55 bytes (the `USBTMC_MAX_CMD` command buffer minus
+  its terminator) is never executed; the firmware answers it with
+  `-223,"Too much data"` (and pushes the same code onto the error queue) so
+  overlong commands fail loudly instead of silently doing nothing.
 
 ## Client notes
 

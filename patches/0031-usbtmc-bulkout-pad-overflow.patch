@@ -1,0 +1,201 @@
+# usbtmc: skip bulk-out alignment padding and answer overlong commands
+#
+# USBTMC bulk-OUT senders pad the message data to a 4-byte boundary after
+# the bTransferSize payload (the Linux host aligns the transfer in
+# usbtmc_write). The bulk-out parser consumed exactly bTransferSize bytes
+# and then treated the 0-3 padding bytes as the start of the next 12-byte
+# header, setting usbtmc_msg_bad and dropping the rest of the packet. The
+# declared payload length is now tracked and the alignment padding is
+# skipped (across packet boundaries) before the next header is parsed.
+#
+# The command buffer is USBTMC_MAX_CMD (56) bytes; a longer command set
+# usbtmc_msg_bad and the completed message was silently never dispatched,
+# so the host got no answer at all - contradicting the M1 goal that
+# malformed commands always return a parseable error. The overflow is now
+# remembered (usbtmc_cmd_overflow) and the message is still handed off:
+# usbtmc_process() answers it with a standard SCPI -223,"Too much data"
+# error response that also lands in the shared SCPI error queue, instead
+# of executing the truncated buffer. The flag follows the same lifecycle
+# as usbtmc_msg_bad: real hosts send one header per message with EOM set,
+# so it never needs to survive a header accept.
+
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -60,6 +60,7 @@
+ 
+ static volatile uint32_t usbtmc_cmd_len;
+ static volatile bool     usbtmc_cmd_ready;
++static volatile bool     usbtmc_cmd_overflow;
+ 
+ static volatile uint32_t usbtmc_resp_len;
+ static volatile uint32_t usbtmc_resp_offset;
+@@ -73,6 +74,7 @@
+ static uint32_t usbtmc_msg_remaining;
+ static bool     usbtmc_msg_eom;
+ static bool     usbtmc_msg_bad;
++static uint32_t usbtmc_msg_pad;
+ 
+ static void usbtmc_arm_out(USBDriver *usbp) {
+   usbStartReceiveI(usbp, USBTMC_BULK_OUT_EP, usbtmc_out_buf, sizeof(usbtmc_out_buf));
+@@ -81,6 +83,7 @@
+ void usbtmc_reset(void) {
+   usbtmc_cmd_len = 0;
+   usbtmc_cmd_ready = false;
++  usbtmc_cmd_overflow = false;
+   usbtmc_resp_len = 0;
+   usbtmc_resp_offset = 0;
+   usbtmc_resp_ready = false;
+@@ -89,6 +92,7 @@
+   usbtmc_msg_remaining = 0;
+   usbtmc_msg_eom = false;
+   usbtmc_msg_bad = false;
++  usbtmc_msg_pad = 0;
+ }
+ 
+ void usbtmc_configure(USBDriver *usbp) {
+@@ -180,6 +184,19 @@
+   size_t left = n;
+ 
+   while (left > 0) {
++    if (usbtmc_msg_remaining == 0 && usbtmc_msg_pad > 0) {
++      /* Senders pad bulk-out data to a 4-byte boundary after the payload
++         (the Linux host aligns the transfer in usbtmc_write); skip the
++         padding so it is not mistaken for the next message header. */
++      size_t skip = left;
++      if (skip > usbtmc_msg_pad) {
++        skip = usbtmc_msg_pad;
++      }
++      p += skip;
++      left -= skip;
++      usbtmc_msg_pad -= skip;
++      continue;
++    }
+     if (usbtmc_msg_remaining == 0 && !usbtmc_msg_eom) {
+       /* Looking for a 12-byte USBTMC bulk-out header. */
+       if (left < 12) {
+@@ -216,12 +233,15 @@
+       } else {
+         usbtmc_msg_bad = false;
+         usbtmc_cmd_len = 0;
++        usbtmc_cmd_overflow = false;
+       }
+       usbtmc_msg_remaining = (uint32_t)p[4] |
+                              ((uint32_t)p[5] << 8) |
+                              ((uint32_t)p[6] << 16) |
+                              ((uint32_t)p[7] << 24);
+       usbtmc_msg_eom = (p[8] & USBTMC_EOM) != 0;
++      /* Alignment padding bytes that follow this payload. */
++      usbtmc_msg_pad = (4u - (usbtmc_msg_remaining % 4u)) % 4u;
+       if (usbtmc_msg_remaining == 0) {
+         /* Zero-length write: dispatch immediately. */
+         if (!usbtmc_msg_bad) {
+@@ -246,6 +266,9 @@
+           usbtmc_cmd_buf[usbtmc_cmd_len++] = p[i];
+         } else {
+           usbtmc_msg_bad = true;
++          /* Remember the overflow so the completed message is answered
++             with a parseable SCPI error instead of being dropped. */
++          usbtmc_cmd_overflow = true;
+         }
+       }
+     }
+@@ -255,7 +278,9 @@
+ 
+     if (usbtmc_msg_remaining == 0) {
+       if (usbtmc_msg_eom) {
+-        if (!usbtmc_msg_bad) {
++        if (!usbtmc_msg_bad || usbtmc_cmd_overflow) {
++          /* An overlong command is still handed off so usbtmc_process()
++             can answer it with a parseable SCPI error. */
+           usbtmc_cmd_ready = true;
+         }
+         usbtmc_msg_eom = false;
+@@ -323,6 +348,7 @@
+      callback runs in the USB ISR and shares usbtmc_cmd_buf/usbtmc_cmd_len
+      with this main-loop context, so execution must use a private copy. */
+   bool exec = false;
++  bool overflow = false;
+   uint32_t len = 0;
+   osalSysLock();
+   if (usbtmc_cmd_ready) {
+@@ -332,6 +358,8 @@
+       len = USBTMC_MAX_CMD - 1;
+     }
+     memcpy(exec_buf, (const void *)usbtmc_cmd_buf, len);
++    overflow = usbtmc_cmd_overflow;
++    usbtmc_cmd_overflow = false;
+     exec = true;
+   }
+   osalSysUnlock();
+@@ -339,9 +367,17 @@
+   if (exec) {
+     exec_buf[len] = 0;
+ 
+-    int n = vna_usb_scpi_exec(exec_buf,
+-                              (char *)(USBTMC_RESP_BUF + 12),
+-                              USBTMC_MAX_RESP);
++    int n;
++    if (overflow) {
++      /* The command exceeded USBTMC_MAX_CMD and was not executed: the
++         host gets a parseable SCPI error instead of a silent drop. */
++      n = vna_usb_scpi_error_response((char *)(USBTMC_RESP_BUF + 12),
++                                      USBTMC_MAX_RESP, -223);
++    } else {
++      n = vna_usb_scpi_exec(exec_buf,
++                            (char *)(USBTMC_RESP_BUF + 12),
++                            USBTMC_MAX_RESP);
++    }
+     if (n < 0) {
+       n = 0;
+     }
+--- a/usbtmc.h
++++ b/usbtmc.h
+@@ -34,4 +34,8 @@
+ /* Implemented in main.c: run one command and return response bytes. */
+ int vna_usb_scpi_exec(char *line, char *resp, int max);
+ 
++/* Implemented in main.c: push code to the SCPI error queue and format the
++   standard "<code>,\"<text>\"" error response line. */
++int vna_usb_scpi_error_response(char *resp, int max, int16_t code);
++
+ #endif
+--- a/main.c
++++ b/main.c
+@@ -3594,6 +3594,7 @@
+     case -109: return "Missing parameter";
+     case -222: return "Data out of range";
+     case -200: return "Execution error";
++    case -223: return "Too much data";
+     default:   return "Error";
+   }
+ }
+@@ -3604,6 +3605,7 @@
+     case -109: return 2;
+     case -222: return 3;
+     case -200: return 4;
++    case -223: return 5;
+     default:   return 4;
+   }
+ }
+@@ -3614,6 +3616,7 @@
+     case 2: return -109;
+     case 3: return -222;
+     case 4: return -200;
++    case 5: return -223;
+     default: return 0;
+   }
+ }
+@@ -3666,6 +3669,13 @@
+                      code, scpi_error_text(code));
+ }
+ 
++/* Shared with the USBTMC transport: an overlength command is never
++   executed, so the transport answers it with a parseable SCPI error that
++   also lands in the same error queue. */
++int vna_usb_scpi_error_response(char *resp, int max, int16_t code) {
++  return scpi_error_response(resp, max, code);
++}
++
+ /* Return a deterministic serial derived from the 96-bit MCU unique ID. */
+ static int usb_format_uid(char *resp, int max) {
+ #ifdef UID_BASE
