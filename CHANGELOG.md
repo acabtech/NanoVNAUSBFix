@@ -133,6 +133,15 @@ Work in progress; entries are added as milestones land.
 
 ### Fixed
 
+- Fixed two USBTMC bulk-out receive bugs (`0031-usbtmc-bulkout-pad-overflow.patch`):
+  the parser now skips the 0–3 bytes of 4-byte alignment padding that senders
+  append after the `bTransferSize` payload (the Linux host rounds the transfer
+  up in `usbtmc_write`), so padding is no longer misparsed as the next message
+  header and a following valid message is not discarded; and a command longer
+  than 55 bytes is no longer silently dropped — it is answered with a
+  `-223,"Too much data"` SCPI error (new error-queue code) instead of executing
+  the truncated buffer, restoring the M1 guarantee that malformed commands
+  always return a parseable error.
 - Fixed three calibration/RTC defects reported as GitHub issues #1-#3:
   `caldata_recall()` now rebuilds the recalled record in the **free** ping-pong
   slot and swaps, instead of always writing `CAL_SLOT_WORK`; the old code left

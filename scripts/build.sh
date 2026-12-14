@@ -59,6 +59,7 @@ case "$VARIANT" in
       patches/0028-usbtmc-zero-length-progress.patch
       patches/0029-flash-write-failure-reporting.patch
       patches/0030-release-identity.patch
+      patches/0031-usbtmc-bulkout-pad-overflow.patch
     )
     ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
