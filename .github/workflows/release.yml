@@ -33,7 +33,7 @@ jobs:
           restore-keys: archlinux-base-devel-pacman-
       - name: Install git for checkout
         run: pacman -Syu --noconfirm --needed git
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.inputs.tag || github.ref }}
