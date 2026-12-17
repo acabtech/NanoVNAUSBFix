@@ -47,7 +47,7 @@ jobs:
           RAM_ALLOW_LOW_OFFICIAL: "1"
         run: make dist
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: NanoVNA USBFix ${{ github.event.inputs.tag || github.ref_name }}
