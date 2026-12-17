@@ -28,7 +28,7 @@ jobs:
         id: cache-epoch
         run: echo "week=$(date +%Y-%W)" >> "$GITHUB_OUTPUT"
       - name: Restore base package cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /var/cache/pacman/pkg
           key: archlinux-base-devel-pacman-${{ steps.cache-epoch.outputs.week }}
