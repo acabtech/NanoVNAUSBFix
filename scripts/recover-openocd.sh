@@ -52,6 +52,7 @@ while (( $# )); do
 done
 if (( $# )); then
   [[ -z "$FILE" ]] || { echo "error: only one firmware file may be given" >&2; exit 2; }
+  (( $# <= 1 )) || { echo "error: only one firmware file may be given" >&2; exit 2; }
   FILE="$1"
 fi
 

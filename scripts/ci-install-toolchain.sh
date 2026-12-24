@@ -60,12 +60,17 @@ for entry in "${PACKAGES[@]}"; do
         url="$ALA/$archive_path"
       fi
       if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$file.part" "$url"; then
-        mv "$file.part" "$file"
-        downloaded=1
-        break
+        # Verify before promoting: a bad download must never become the cache entry.
+        if echo "$sha  $file.part" | sha256sum -c - >/dev/null; then
+          mv "$file.part" "$file"
+          downloaded=1
+          break
+        fi
+        echo "    $url failed checksum, trying next source"
+      else
+        echo "    $url unavailable, trying next source"
       fi
       rm -f "$file.part"
-      echo "    $url unavailable, trying next source"
     done
     if (( ! downloaded )); then
       echo "error: could not download $name" >&2
