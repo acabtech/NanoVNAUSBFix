@@ -133,6 +133,24 @@ Work in progress; entries are added as milestones land.
 
 ### Fixed
 
+- Fixed three data-validity defects (issues #64, #65, #68,
+  `0033-data-validity-recall-and-clamp.patch`):
+  - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash
+    record held, so a partially written or corrupt record exported as a
+    self-consistent, checksum-valid file that `load_cal` then accepted.
+    The export now validates the active slot's stored magic/checksum first
+    (new `cal_active_record_valid()`) and aborts with `FR_DENIED` on failure.
+  - `caldata_recall()` of an empty/invalid user slot zeroed the error-term
+    arrays without resetting the calibration status, leaving the device
+    applying correction over all-zero terms while reporting "calibrated".
+    The fallback now clears `cal_status` before `cal_clear_record()`, which
+    also programs the cleared status into the cleared record's header.
+  - `:VNA:DATA:BLOCK?` and `:VNA:DATA:` range clamping used signed
+    `start + count > sweep_points`, which overflows for a large
+    host-controlled `count` (e.g. `... 0,100,2147483647`), skipped the clamp,
+    and read `measured[]` past `sweep_points` over USBTMC. Both
+    `vna_usb_data_block()` and `usb_format_data()` now use the overflow-free
+    `count > sweep_points - start` comparison.
 - Fixed `.cal` file load accepting corrupted records (`0032-load-cal-checksum-validate.patch`,
   issue #55): `load_cal` checked only the file size and `PROPERTIES_MAGIC`, so
   a file with a corrupted header or calibration arrays loaded silently and
