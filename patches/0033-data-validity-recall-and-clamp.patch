@@ -1,0 +1,79 @@
+--- a/main.c
++++ b/main.c
+@@ -3505,7 +3505,7 @@
+   if (sel < 0 || sel > 1) sel = 0;
+   if (start < 0) start = 0;
+   if (start >= sweep_points) return 0;
+-  if (count < 0 || start + count > sweep_points) count = sweep_points - start;
++  if (count < 0 || count > sweep_points - start) count = sweep_points - start;
+   for (int i = start; i < start + count; i++) {
+     int room = max - n;
+     if (room <= 0) break;
+@@ -3540,7 +3540,7 @@
+   if (sel < 0 || sel > 1) sel = 0;
+   if (start < 0) start = 0;
+   if (start >= sweep_points) return 0;
+-  if (count < 0 || start + count > sweep_points) count = sweep_points - start;
++  if (count < 0 || count > sweep_points - start) count = sweep_points - start;
+
+   int max_points = (max - VNA_DATA_BLOCK_MAX_HEADER) / VNA_DATA_POINT_BYTES;
+   if (max_points <= 0) return 0;
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -243,6 +243,14 @@
+   return true;
+ }
+
++// 1 if the live record's magic and checksum validate against flash. Exporters
++// (SD `.cal` save) use this to refuse writing a corrupt record with a freshly
++// recomputed checksum over it, which would produce a file the loaders accept.
++int cal_active_record_valid(void)
++{
++  return cal_record_valid(cal_active_slot) ? 1 : 0;
++}
++
+ int caldata_save(uint32_t id) {
+   if (id >= CAL_USER_SLOTS)
+     return -1;
+@@ -277,8 +285,14 @@
+   if (id != CAL_SLOT_WORK && id != CAL_SLOT_SCRATCH) {
+     const properties_t *src = get_properties(id);
+     if (src == NULL) {
+-      // No saved calibration: zero the working record so `cal_data` never
+-      // exposes erased-flash values (the previous RAM array was zero-initialised).
++      // No saved calibration: drop to the uncalibrated default and zero the
++      // working record so `cal_data` never exposes erased-flash values (the
++      // previous RAM array was zero-initialised). Without the status reset the
++      // device keeps applying correction over all-zero error terms while
++      // still reporting a calibrated state; clearing `cal_status` here also
++      // programs the cleared record's header, keeping RAM and flash in sync
++      // like the success path below.
++      cal_status = 0;
+       cal_clear_record();
+       return 1;
+     }
+--- a/nanovna.h
++++ b/nanovna.h
+@@ -1460,6 +1460,8 @@
+ int cal_record_read_arrays(int (*read_fn)(void *buf, uint32_t len));
+ // Zero the live record's arrays.
+ int cal_clear_record(void);
++// 1 if the live record's magic and checksum validate against flash.
++int cal_active_record_valid(void);
+
+ int config_save(void);
+ int config_recall(void);
+--- a/ui.c
++++ b/ui.c
+@@ -1778,6 +1778,11 @@
+   (void)format;
+   UINT size;
+   FRESULT res;
++  // Do not re-checksum a corrupt flash record into a valid-looking file: if
++  // the live record's stored magic/checksum do not validate, abort instead of
++  // exporting garbage the loaders would accept.
++  if (!cal_active_record_valid())
++    return FR_DENIED;
+   // Header from RAM, arrays from the live flash record.
+   res = f_write(f, &current_props, PROPS_HEADER_SIZE, &size);
+   // A short write (disk full) must fail like the writes below, not return the
