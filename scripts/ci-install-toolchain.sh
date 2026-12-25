@@ -48,35 +48,46 @@ for entry in "${PACKAGES[@]}"; do
   name="${mirror_path##*/}"
   file="$PKG_CACHE/$name"
 
-  if [[ -s "$file" ]]; then
-    echo "==> using cached $name"
-  else
-    echo "==> downloading $name"
-    downloaded=0
-    for base in "$MIRROR" "$ALA"; do
-      if [[ "$base" == "$MIRROR" ]]; then
-        url="$MIRROR/$mirror_path"
-      else
-        url="$ALA/$archive_path"
-      fi
-      if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$file.part" "$url"; then
-        # Verify before promoting: a bad download must never become the cache entry.
-        if echo "$sha  $file.part" | sha256sum -c - >/dev/null; then
-          mv "$file.part" "$file"
-          downloaded=1
-          break
+  # Serialize cache access: concurrent invocations sharing PKG_CACHE (e.g.
+  # recover-uart.sh and recover-openocd.sh --install-deps) must not interleave
+  # writes into the same cache entry. Mirrors scripts/build.sh.
+  (
+    flock 9
+    # Re-check under the lock: a concurrent invocation may have just promoted
+    # the package while we waited for it.
+    if [[ -s "$file" ]]; then
+      echo "==> using cached $name"
+    else
+      echo "==> downloading $name"
+      # PID-unique temp name (like build.sh) so even unsynchronized writers
+      # cannot collide on the same .part file.
+      tmp="$file.part.$$"
+      downloaded=0
+      for base in "$MIRROR" "$ALA"; do
+        if [[ "$base" == "$MIRROR" ]]; then
+          url="$MIRROR/$mirror_path"
+        else
+          url="$ALA/$archive_path"
         fi
-        echo "    $url failed checksum, trying next source"
-      else
-        echo "    $url unavailable, trying next source"
+        if curl -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$tmp" "$url"; then
+          # Verify before promoting: a bad download must never become the cache entry.
+          if echo "$sha  $tmp" | sha256sum -c - >/dev/null; then
+            mv "$tmp" "$file"
+            downloaded=1
+            break
+          fi
+          echo "    $url failed checksum, trying next source"
+        else
+          echo "    $url unavailable, trying next source"
+        fi
+        rm -f "$tmp"
+      done
+      if (( ! downloaded )); then
+        echo "error: could not download $name" >&2
+        exit 1
       fi
-      rm -f "$file.part"
-    done
-    if (( ! downloaded )); then
-      echo "error: could not download $name" >&2
-      exit 1
     fi
-  fi
+  ) 9>"$PKG_CACHE/.lock"
 
   echo "$sha  $file" | sha256sum -c -
   files+=("$file")
