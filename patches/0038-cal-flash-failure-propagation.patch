@@ -1,0 +1,165 @@
+--- a/main.c
++++ b/main.c
+@@ -2068,7 +2068,7 @@
+ }
+ }
+ 
+-void
++int
+ cal_collect(uint16_t type)
+ {
+   uint16_t dst, src;
+@@ -2086,7 +2086,15 @@
+     [CAL_THRU] = {CALSTAT_THRU,  ~(           CALSTAT_ET|CALSTAT_APPLY), CAL_THRU,  1}, // Reset Et state
+     [CAL_ISOLN]= {CALSTAT_ISOLN, ~(                      CALSTAT_APPLY), CAL_ISOLN, 1},
+   };
+-  if (type >= ARRAY_COUNT(calibration_set)) return;
++  if (type >= ARRAY_COUNT(calibration_set)) return -1;
++
++  // Remember the previous calibration session so a failed flash write can
++  // restore the status/metadata that matches the still-active record.
++  uint16_t saved_status = cal_status;
++  freq_t saved_f0 = cal_frequency0;
++  freq_t saved_f1 = cal_frequency1;
++  uint16_t saved_points = cal_sweep_points;
++  uint8_t saved_power = cal_power;
+ 
+   // reset old calibration if frequency range/points not some
+   if (needInterpolate(frequency0, frequency1, sweep_points)){
+@@ -2118,13 +2126,23 @@
+   // RAM-6: write the collected channel straight into the flash record. The
+   // averaging loop that used to follow was dead code (count == 1), so the one
+   // measured channel is the complete array for this standard.
+-  cal_store_array(dst, measured[src]);
+-
+   config._bandwidth = bw;          // restore
++  if (cal_store_array(dst, measured[src]) < 0) {
++    // The ping-pong swap did not happen: keep the live status and calibration
++    // metadata consistent with the untouched active record.
++    cal_status = saved_status;
++    cal_frequency0 = saved_f0;
++    cal_frequency1 = saved_f1;
++    cal_sweep_points = saved_points;
++    cal_power = saved_power;
++    request_to_redraw(REDRAW_CAL_STATUS);
++    return -1;
++  }
+   request_to_redraw(REDRAW_CAL_STATUS);
++  return 0;
+ }
+ 
+-void
++int
+ cal_done(void)
+ {
+   // RAM-6: derive Ed/Es/Er/Et/Ex from the collected arrays and rewrite the
+@@ -2132,7 +2150,8 @@
+   // in-place sequence, so the numeric result is unchanged.
+   // The transform reads the original CALSTAT_* flags, so the OPEN-only
+   // CALSTAT_OPEN clear happens afterwards, as upstream did.
+-  cal_transform_record(cal_done_point);
++  if (cal_transform_record(cal_done_point) < 0)
++    return -1;
+ 
+   if ((cal_status & CALSTAT_OPEN) && !(cal_status & CALSTAT_SHORT))
+     cal_status &= ~CALSTAT_OPEN;
+@@ -2140,6 +2159,7 @@
+   cal_status|= CALSTAT_APPLY;
+   lastsaveid = NO_SAVE_SLOT;
+   request_to_redraw(REDRAW_BACKUP | REDRAW_CAL_STATUS);
++  return 0;
+ }
+ 
+ static void cal_interpolate(int idx, freq_t f, float data[CAL_TYPE_COUNT][2]){
+@@ -2216,22 +2236,28 @@
+   static const char cmd_cal_list[] = "load|open|short|thru|isoln|done|on|off|reset";
+   switch (get_str_index(argv[0], cmd_cal_list)) {
+     case 0:
+-      cal_collect(CAL_LOAD);
++      if (cal_collect(CAL_LOAD) < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 1:
+-      cal_collect(CAL_OPEN);
++      if (cal_collect(CAL_OPEN) < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 2:
+-      cal_collect(CAL_SHORT);
++      if (cal_collect(CAL_SHORT) < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 3:
+-      cal_collect(CAL_THRU);
++      if (cal_collect(CAL_THRU) < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 4:
+-      cal_collect(CAL_ISOLN);
++      if (cal_collect(CAL_ISOLN) < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 5:
+-      cal_done();
++      if (cal_done() < 0)
++        shell_printf("Calibration failed" VNA_SHELL_NEWLINE_STR);
+       return;
+     case 6:
+       cal_status |= CALSTAT_APPLY;
+--- a/ui.c
++++ b/ui.c
+@@ -730,7 +730,10 @@
+   }
+   // TODO: Hack! reset button state
+   last_button = 0;
+-  cal_collect(data);
++  if (cal_collect(data) < 0) {
++    ui_message_box("Error", "Calibration failed", 2000);
++    return;
++  }
+   selection = c_list[data].next;
+ }
+ 
+@@ -747,7 +750,10 @@
+ 
+ extern const menuitem_t menu_save[];
+ static UI_FUNCTION_CALLBACK(menu_caldone_cb) {
+-  cal_done();
++  if (cal_done() < 0) {
++    ui_message_box("Error", "Calibration failed", 2000);
++    return;
++  }
+   menu_move_back(false);
+   if (data == 0)
+     menu_push_submenu(menu_save);
+--- a/nanovna.h
++++ b/nanovna.h
+@@ -330,8 +330,8 @@
+ #define FFT_SIZE   512
+ #endif
+ 
+-void cal_collect(uint16_t type);
+-void cal_done(void);
++int cal_collect(uint16_t type);
++int cal_done(void);
+ 
+ #define MAX_FREQ_TYPE 5
+ enum stimulus_type {
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -292,8 +292,14 @@
+       // still reporting a calibrated state; clearing `cal_status` here also
+       // programs the cleared record's header, keeping RAM and flash in sync
+       // like the success path below.
++      uint16_t saved_status = cal_status;
+       cal_status = 0;
+-      cal_clear_record();
++      if (cal_clear_record() < 0) {
++        // The cleared record never became live; keep RAM reporting the state
++        // that the still-active flash record actually holds.
++        cal_status = saved_status;
++        return -1;
++      }
+       return 1;
+     }
+     // Load the saved header first: cal_record_write() always programs the

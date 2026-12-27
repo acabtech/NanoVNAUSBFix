@@ -150,6 +150,12 @@ Work in progress; entries are added as milestones land.
   (`0037-config-save-caller-status.patch`, issue #76): `saveconfig` prints
   `Config save failed`, and the UI `SAVE CONFIG` menu shows an error box and
   stays in the menu when flash programming or readback verification fails.
+- Propagated calibration flash-write failures
+  (`0038-cal-flash-failure-propagation.patch`, issue #77): `cal_collect()` and
+  `cal_done()` now return `-1` on a failed store/transform (restoring the
+  previous calibration status/metadata on a failed collect) and the shell/UI
+  report `Calibration failed`; `caldata_recall()` checks the empty-slot
+  `cal_clear_record()` fallback and restores `cal_status` on failure.
 - Fixed three data-validity defects (issues #64, #65, #68,
   `0033-data-validity-recall-and-clamp.patch`):
   - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash

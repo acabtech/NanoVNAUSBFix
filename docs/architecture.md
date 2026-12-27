@@ -167,7 +167,11 @@ slots form a ping-pong pair: the live record occupies one, the other is the
 erase target for the next write. `cal_collect()` adds one collected array and
 `cal_done()` derives Es/Er/Et point by point, each time rebuilding the record in
 the spare slot and swapping. This needs no RAM staging because the source record
-is only ever read while the destination is erased and programmed. The record
+is only ever read while the destination is erased and programmed. Both return
+`-1` when the flash write fails, restoring the previous live calibration
+metadata for a failed collect, and the shell/UI report `Calibration failed`
+instead of claiming success; the empty-slot recall fallback likewise restores
+the old status if clearing the record fails. The record
 layout is byte-identical to the upstream `properties_t` image, so flash slots
 and SD `.cal` files stay compatible with the official firmware.
 
