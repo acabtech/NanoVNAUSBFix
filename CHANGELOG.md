@@ -141,6 +141,11 @@ Work in progress; entries are added as milestones land.
   `usbtmc_process()` now defers a queued command while a previous response is
   pending or transmitting instead of overwriting the response payload and
   discarding the reply.
+- Fixed an overlong command split across bulk-OUT transfers losing its overflow
+  state (`0036-usbtmc-split-message-overflow.patch`, issue #74): continuation
+  headers of a non-EOM message now preserve the accumulated command bytes and
+  `usbtmc_cmd_overflow`, so an overlong split command returns
+  `-223,"Too much data"` instead of executing its tail as a fresh command.
 - Fixed three data-validity defects (issues #64, #65, #68,
   `0033-data-validity-recall-and-clamp.patch`):
   - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash

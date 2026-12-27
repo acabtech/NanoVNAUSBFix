@@ -18,6 +18,11 @@ USBTMC interface class (`0xFE`/`0x03`), not by a different product ID.
 - Bulk IN: 12-byte `DEV_DEP_MSG_IN` header + response bytes.
 - Commands are newline-terminated by the client; the firmware also accepts a
   message whose `EOM` bit is set without a trailing newline.
+- A command may be split across bulk-OUT transfers: non-EOM transfers are
+  followed by continuation transfers carrying their own headers, and the final
+  transfer sets `EOM`. The accumulated command bytes and overlong-command state
+  survive the continuation headers, so an overlong split command still returns
+  `-223,"Too much data"`.
 - Responses are ASCII unless stated otherwise, terminated with `\r\n`.
 - Maximum response is 4,084 bytes (the LCD scratch buffer). Use
   `:VNA:DATA:CHUNK?` for larger data sets.

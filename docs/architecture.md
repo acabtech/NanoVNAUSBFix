@@ -87,6 +87,12 @@ reply, so `usbtmc_response_pending()` cannot stay true and freeze the UI.
 pending or being transmitted, leaving it ready for a later poll instead of
 overwriting the response payload in `spi_buffer`.
 
+A message split across bulk-OUT transfers (a non-EOM transfer followed by
+continuation transfer headers, ending with EOM) preserves the command bytes and
+the overlong-command flag across those headers, so an overlong split command
+still receives the same `-223,"Too much data"` error instead of its tail being
+executed as a new command.
+
 ### Shell output routing
 
 The stock shell writes through one global `shell_stream`. v0.1.0 temporarily

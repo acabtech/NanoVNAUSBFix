@@ -1,0 +1,70 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -74,6 +74,7 @@
+ static uint32_t usbtmc_msg_remaining;
+ static bool     usbtmc_msg_eom;
+ static bool     usbtmc_msg_bad;
++static bool     usbtmc_msg_cont;
+ static uint32_t usbtmc_msg_pad;
+ 
+ static void usbtmc_arm_out(USBDriver *usbp) {
+@@ -92,6 +93,7 @@
+   usbtmc_msg_remaining = 0;
+   usbtmc_msg_eom = false;
+   usbtmc_msg_bad = false;
++  usbtmc_msg_cont = false;
+   usbtmc_msg_pad = 0;
+ }
+ 
+@@ -202,6 +204,7 @@
+       if (left < 12) {
+         /* Short header: keep it simple and drop the malformed message. */
+         usbtmc_msg_bad = true;
++        usbtmc_msg_cont = false;
+         left = 0;
+         break;
+       }
+@@ -222,6 +225,7 @@
+       }
+       if (p[0] != USBTMC_MSG_OUT) {
+         usbtmc_msg_bad = true;
++        usbtmc_msg_cont = false;
+         left = 0;
+         break;
+       }
+@@ -230,7 +234,10 @@
+            this message instead of overwriting the shared command buffer
+            under it (there is no queue). */
+         usbtmc_msg_bad = true;
+-      } else {
++      } else if (!usbtmc_msg_cont) {
++        /* Start of a new message only. A continuation transfer (previous
++           header had EOM clear) must keep the bytes and overflow flag
++           accumulated so far. */
+         usbtmc_msg_bad = false;
+         usbtmc_cmd_len = 0;
+         usbtmc_cmd_overflow = false;
+@@ -240,6 +247,7 @@
+                              ((uint32_t)p[6] << 16) |
+                              ((uint32_t)p[7] << 24);
+       usbtmc_msg_eom = (p[8] & USBTMC_EOM) != 0;
++      usbtmc_msg_cont = !usbtmc_msg_eom;
+       /* Alignment padding bytes that follow this payload. */
+       usbtmc_msg_pad = (4u - (usbtmc_msg_remaining % 4u)) % 4u;
+       if (usbtmc_msg_remaining == 0) {
+@@ -250,6 +258,7 @@
+         }
+         usbtmc_msg_eom = false;
+         usbtmc_msg_bad = false;
++        usbtmc_msg_cont = false;
+       }
+       p += 12;
+       left -= 12;
+@@ -285,6 +294,7 @@
+         }
+         usbtmc_msg_eom = false;
+         usbtmc_msg_bad = false;
++        usbtmc_msg_cont = false;
+       }
+       /* Non-EOM chunks continue in the next bulk packet. */
+     }
