@@ -136,6 +136,11 @@ Work in progress; entries are added as milestones land.
 - Fixed TIFF RLE decode writing past the `LCD_WIDTH * 3` row in `spi_buffer`
   (`0034-sd-tiff-rle-bounds.patch`, issue #73): `load_tiff()` now rejects any
   PackBits literal or repeat run that would exceed the row before writing it.
+- Fixed USBTMC command execution clobbering an in-flight response
+  (`0035-usbtmc-defer-command-response-pending.patch`, issue #75):
+  `usbtmc_process()` now defers a queued command while a previous response is
+  pending or transmitting instead of overwriting the response payload and
+  discarding the reply.
 - Fixed three data-validity defects (issues #64, #65, #68,
   `0033-data-validity-recall-and-clamp.patch`):
   - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash

@@ -83,6 +83,9 @@ chunks and a later valid request still receives the unconsumed response. The
 fabricated empty response that `usbtmc_process()` queues for a query that
 produced no data (`resp_ready` with `resp_len == 0`) is cleared by the same
 reply, so `usbtmc_response_pending()` cannot stay true and freeze the UI.
+`usbtmc_process()` also defers a queued command while a response is still
+pending or being transmitted, leaving it ready for a later poll instead of
+overwriting the response payload in `spi_buffer`.
 
 ### Shell output routing
 

@@ -1,0 +1,14 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -351,7 +351,10 @@
+   bool overflow = false;
+   uint32_t len = 0;
+   osalSysLock();
+-  if (usbtmc_cmd_ready) {
++  /* Defer a queued command while the previous response still owns the
++     scratch buffer or is being transmitted; clearing cmd_ready here would
++     discard the command and clobber the in-flight response. */
++  if (usbtmc_cmd_ready && !usbtmc_response_pending()) {
+     usbtmc_cmd_ready = false;
+     len = usbtmc_cmd_len;
+     if (len > USBTMC_MAX_CMD - 1) {

@@ -63,6 +63,7 @@ case "$VARIANT" in
       patches/0032-load-cal-checksum-validate.patch
       patches/0033-data-validity-recall-and-clamp.patch
       patches/0034-sd-tiff-rle-bounds.patch
+      patches/0035-usbtmc-defer-command-response-pending.patch
     )
     ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)
