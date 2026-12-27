@@ -25,6 +25,7 @@ case "$VARIANT" in
       patches/0014-flash1-reduce-cal-slots.patch
       patches/0015-official-ui-two-slots.patch
       patches/0023-load-snp-nargs-guard.patch
+      patches/0037-config-save-caller-status.patch
     )
     ARTIFACT="$OFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072)
@@ -65,6 +66,7 @@ case "$VARIANT" in
       patches/0034-sd-tiff-rle-bounds.patch
       patches/0035-usbtmc-defer-command-response-pending.patch
       patches/0036-usbtmc-split-message-overflow.patch
+      patches/0037-config-save-caller-status.patch
     )
     ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)

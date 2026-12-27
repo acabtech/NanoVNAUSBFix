@@ -1,0 +1,28 @@
+--- a/main.c
++++ b/main.c
+@@ -714,7 +714,10 @@
+ {
+   (void)argc;
+   (void)argv;
+-  config_save();
++  if (config_save() < 0) {
++    shell_printf("Config save failed" VNA_SHELL_NEWLINE_STR);
++    return;
++  }
+   shell_printf("Config saved" VNA_SHELL_NEWLINE_STR);
+ }
+ 
+--- a/ui.c
++++ b/ui.c
+@@ -823,7 +823,10 @@
+       ui_show_version();
+       break;
+   case MENU_CONFIG_SAVE:
+-      config_save();
++      if (config_save() < 0) {
++        ui_message_box("Error", "Config save failed", 2000);
++        return;
++      }
+       menu_move_back(true);
+       return;
+   case MENU_CONFIG_RESET:

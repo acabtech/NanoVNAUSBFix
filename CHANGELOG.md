@@ -146,6 +146,10 @@ Work in progress; entries are added as milestones land.
   headers of a non-EOM message now preserve the accumulated command bytes and
   `usbtmc_cmd_overflow`, so an overlong split command returns
   `-223,"Too much data"` instead of executing its tail as a fresh command.
+- Reported `config_save()` failures instead of claiming success
+  (`0037-config-save-caller-status.patch`, issue #76): `saveconfig` prints
+  `Config save failed`, and the UI `SAVE CONFIG` menu shows an error box and
+  stays in the menu when flash programming or readback verification fails.
 - Fixed three data-validity defects (issues #64, #65, #68,
   `0033-data-validity-recall-and-clamp.patch`):
   - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash
