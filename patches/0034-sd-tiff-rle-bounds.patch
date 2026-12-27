@@ -1,0 +1,14 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1748,6 +1748,11 @@
+       int8_t data[2]; res = f_read(f, data, 2, &size);  // Read count and value
+       if (res != FR_OK || size != 2) return "Format err"; // short read: data[] is uninitialized
+       int count = data[0];                                    // count
++      // PackBits runs are count+1 literal bytes when count >= 0, or
++      // 1-count copies of data[1] when count < 0. Reject a run that would
++      // write past the LCD_WIDTH*3-byte row in spi_buffer before touching it.
++      int run = (count >= 0) ? count + 1 : 1 - count;
++      if (run > LCD_WIDTH * 3 - x) return "Format err";
+       buf_8[x++] = data[1];                                   // copy first value
+       if (count > 0) {                                        // if count > 0 need read additional values
+         res = f_read(f, &buf_8[x], count, &size);
