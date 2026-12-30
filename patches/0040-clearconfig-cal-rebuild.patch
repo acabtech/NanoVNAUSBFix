@@ -1,0 +1,56 @@
+--- a/data_storage.c
++++ b/data_storage.c
+@@ -472,7 +472,7 @@
+   return 0;
+ }
+ 
+-void clear_all_config_prop_data(void) {
++int clear_all_config_prop_data(void) {
+   lastsaveid = NO_SAVE_SLOT;
+   checksum_ok = 0;
+   // unlock and erase flash pages
+@@ -480,5 +480,18 @@
+   cal_active_slot = CAL_SLOT_WORK;
+   cal_free_slot   = CAL_SLOT_SCRATCH;
+   cal_use_slot(CAL_SLOT_WORK);
+-}
+ 
++  // The erase destroyed both ping-pong records, so `cal_data` above points
++  // at erased flash (NaN error terms). Rebuild the cleared working record
++  // like the `caldata_recall()` empty-slot fallback: clear `cal_status`
++  // first so the rebuilt header (programmed from in-RAM `current_props`)
++  // reports the uncalibrated state, then transform the free slot and swap.
++  // On failure `cal_status` stays cleared: unlike recall there is no valid
++  // record left to keep reporting, and re-applying correction over the
++  // erased-flash pointer is worse than reporting uncalibrated.
++  cal_status = 0;
++  if (cal_clear_record() < 0) {
++    return -1;
++  }
++  return 0;
++}
+--- a/main.c
++++ b/main.c
+@@ -849,7 +849,10 @@
+     return;
+   }
+ 
+-  clear_all_config_prop_data();
++  if (clear_all_config_prop_data() < 0) {
++    shell_printf("Config clear failed" VNA_SHELL_NEWLINE_STR);
++    return;
++  }
+   shell_printf("Config and all cal data cleared." VNA_SHELL_NEWLINE_STR \
+                "Do reset manually to take effect. Then do touch cal and save." VNA_SHELL_NEWLINE_STR);
+ }
+--- a/nanovna.h
++++ b/nanovna.h
+@@ -1466,7 +1466,7 @@
+ int config_save(void);
+ int config_recall(void);
+ 
+-void clear_all_config_prop_data(void);
++int clear_all_config_prop_data(void);
+ 
+ /*
+  * ui.c

@@ -23,6 +23,11 @@ USBTMC interface class (`0xFE`/`0x03`), not by a different product ID.
   transfer sets `EOM`. The accumulated command bytes and overlong-command state
   survive the continuation headers, so an overlong split command still returns
   `-223,"Too much data"`.
+- A header can straddle the 64-byte packet boundary when the previous message
+  ends 1-11 bytes before the edge; the firmware stages the partial header and
+  completes it from the next packet, so a command is never lost to a split
+  header. Compliant hosts pad each message to a 4-byte multiple, making the
+  8/4 and 4/8 splits the cases a padding host actually produces.
 - Responses are ASCII unless stated otherwise, terminated with `\r\n`.
 - Maximum response is 4,084 bytes (the LCD scratch buffer). Use
   `:VNA:DATA:CHUNK?` for larger data sets.
