@@ -15,7 +15,13 @@ USBTMC interface class (`0xFE`/`0x03`), not by a different product ID.
 ## Framing
 
 - Bulk OUT: 12-byte `DEV_DEP_MSG_OUT` header + command bytes.
-- Bulk IN: 12-byte `DEV_DEP_MSG_IN` header + response bytes.
+- Bulk IN: 12-byte `DEV_DEP_MSG_IN` header + response bytes, followed by
+  0–3 zeroed alignment bytes so the transfer is a 4-byte multiple (the
+  alignment bytes are not counted in `bTransferSize`; the same convention
+  the firmware skips on bulk-out). A response whose padded transfer lands
+  exactly on the 64-byte packet boundary is terminated with a zero-length
+  packet, because USBTMC §3.3 requires every bulk-IN transfer to end with
+  a short packet.
 - Commands are newline-terminated by the client; the firmware also accepts a
   message whose `EOM` bit is set without a trailing newline.
 - A command may be split across bulk-OUT transfers: non-EOM transfers are
@@ -232,6 +238,13 @@ never wedge the transport; every path returns a parseable response.
 - omariglol's `UsbTmcTransport` sends a command and then a
   `REQUEST_DEV_DEP_MSG_IN`; the firmware holds the request until the command
   has executed, so a slow sweep does not produce an empty response.
+- `GET_CAPABILITIES` returns the full 24-byte USBTMC structure with
+  `bcdUSBTMC = 0x0100` and `bcdUSB488 = 0x0100`; no optional capability
+  bits are set yet (no SRQ, trigger, remote/local, TermChar or
+  indicator-pulse support).
+- `READ_STATUS_BYTE` returns the 3-byte USB488 payload with the requested
+  `bTag` echoed and a zero status byte; no status-byte tracking (RQS)
+  exists yet, and no interrupt-IN notifications are generated.
 - The USBTMC interface also has an interrupt-IN endpoint, but no status
   notifications are generated. omariglol's transport does not require them.
 - The CDC ACM interface remains available at the same VID/PID. If your tool

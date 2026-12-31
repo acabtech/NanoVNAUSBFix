@@ -1,0 +1,108 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -66,6 +66,7 @@
+ static volatile uint32_t usbtmc_resp_offset;
+ static volatile bool     usbtmc_resp_ready;
+ static volatile bool     usbtmc_tx_busy;
++static volatile bool     usbtmc_tx_zlp;
+ static volatile bool     usbtmc_in_pending;
+ static volatile uint8_t  usbtmc_in_tag;
+ static volatile uint32_t usbtmc_in_length;
+@@ -93,6 +94,7 @@
+   usbtmc_resp_offset = 0;
+   usbtmc_resp_ready = false;
+   usbtmc_tx_busy = false;
++  usbtmc_tx_zlp = false;
+   usbtmc_in_pending = false;
+   usbtmc_msg_remaining = 0;
+   usbtmc_msg_eom = false;
+@@ -162,6 +164,23 @@
+      chunk are contiguous for usbStartTransmitI(). */
+   uint8_t *payload = USBTMC_RESP_BUF + 12;
+   memmove(payload, payload + usbtmc_resp_offset, chunk);
++  /* USBTMC-1.0 requires every bulk message to be an integral multiple of
++     4 bytes: 0-3 alignment bytes follow the payload without being counted
++     in bTransferSize (the same padding the bulk-out parser skips). Zero
++     them because the area past the moved window holds stale bytes from
++     previous response windows. */
++  uint32_t pad = (4u - (chunk % 4u)) % 4u;
++  for (uint32_t i = 0; i < pad; i++) {
++    payload[chunk + i] = 0;
++  }
++  /* USBTMC 3.3 rule 10: a bulk-IN transfer must end with a short packet.
++     When the padded message ends exactly on a packet boundary, a
++     zero-length packet follows it; hosts would otherwise keep waiting
++     for more data. A transfer that fills the whole response buffer is
++     completed by the host on its already-full read, so it gets no ZLP
++     behind it. */
++  usbtmc_tx_zlp = ((12 + chunk + pad) % USBTMC_EP_SIZE) == 0 &&
++                  (chunk + pad) < USBTMC_MAX_RESP;
+   uint8_t *h = USBTMC_RESP_BUF;
+   h[0] = USBTMC_MSG_IN;
+   h[1] = usbtmc_in_tag;
+@@ -181,7 +200,7 @@
+   }
+   usbtmc_tx_busy = true;
+   usbtmc_in_pending = false;
+-  usbStartTransmitI(usbp, USBTMC_BULK_IN_EP, USBTMC_RESP_BUF, 12 + chunk);
++  usbStartTransmitI(usbp, USBTMC_BULK_IN_EP, USBTMC_RESP_BUF, 12 + chunk + pad);
+ }
+ 
+ void usbtmc_data_received(USBDriver *usbp, usbep_t ep) {
+@@ -311,8 +330,16 @@
+ }
+ 
+ void usbtmc_data_transmitted(USBDriver *usbp, usbep_t ep) {
+-  (void)usbp;
+   (void)ep;
++  if (usbtmc_tx_zlp) {
++    /* Terminate the message whose transfer ended exactly on a packet
++       boundary (USBTMC 3.3 rule 10: a bulk-IN transfer must end with a
++       short packet). The response is not advanced: the ZLP carries no
++       data, and usbtmc_tx_busy stays set until the ZLP itself completes. */
++    usbtmc_tx_zlp = false;
++    usbStartTransmitI(usbp, USBTMC_BULK_IN_EP, USBTMC_RESP_BUF, 0);
++    return;
++  }
+   usbtmc_tx_busy = false;
+ }
+ 
+@@ -325,8 +352,13 @@
+   }
+ 
+   switch (usbp->setup.bRequest) {
+-  case 128: { /* READ_STATUS_BYTE */
+-    static uint8_t status[2] = {0, 0};
++  case 128: { /* READ_STATUS_BYTE: 3-byte USB488 payload. */
++    static uint8_t status[3];
++    /* wValue carries the requested bTag; the status byte reads 0 until
++       RQS support exists. */
++    status[0] = 0x01; /* USBTMC_STATUS_SUCCESS */
++    status[1] = (uint8_t)usbp->setup.wValue;
++    status[2] = 0;
+     usbSetupTransfer(usbp, status, sizeof(status), NULL);
+     return true;
+   }
+@@ -344,8 +376,20 @@
+     usbSetupTransfer(usbp, status, sizeof(status), NULL);
+     return true;
+   }
+-  case 7: { /* GET_CAPABILITIES */
+-    static uint8_t caps[3] = {0, 0, 0};
++  case 7: { /* GET_CAPABILITIES: fixed 24-byte structure. */
++    static uint8_t caps[24] = {
++      0x01,             /* bStatus: USBTMC_STATUS_SUCCESS */
++      0x00,             /* reserved */
++      0x00, 0x01,       /* bcdUSBTMC: 1.00 */
++      0x00,             /* bUSBTMCInterfaceCapabilities */
++      0x00,             /* bUSBTMCDeviceCapabilities */
++      0x00, 0x00, 0x00, /* reserved */
++      0x00, 0x00, 0x00,
++      0x00, 0x01,       /* bcdUSB488: 1.00 */
++      0x00,             /* bUSB488InterfaceCapabilities */
++      0x00,             /* bUSB488DeviceCapabilities: no SRQ/SCPI claim yet */
++      /* offsets 16-23 stay reserved (zero) */
++    };
+     usbSetupTransfer(usbp, caps, sizeof(caps), NULL);
+     return true;
+   }

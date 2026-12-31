@@ -100,6 +100,20 @@ buffer and prepends it to the next packet instead of dropping it as a
 malformed header, so the following command is no longer lost and the bulk-out
 stream cannot desynchronize until an accidental realignment.
 
+Response messages observe the same 4-byte alignment the host uses on
+bulk-out: `usbtmc_start_response()` appends 0-3 zeroed alignment bytes after
+the payload window (they are not counted in `bTransferSize`), and when the
+padded transfer ends exactly on the 64-byte packet boundary a zero-length
+packet follows it, because USBTMC requires every bulk-IN transfer to end
+with a short packet and the host would otherwise keep waiting. The one
+transfer that fills the whole response buffer needs no terminator: the host
+completes it on its already-full read. On the control endpoint,
+`GET_CAPABILITIES` answers with the full 24-byte structure (`bcdUSBTMC`
+1.00, `bcdUSB488` 1.00, no optional capability bits until those features
+exist) and `READ_STATUS_BYTE` returns the 3-byte USB488 payload echoing the
+requested `bTag`; the status byte reads zero because no RQS tracking exists
+yet.
+
 ### Shell output routing
 
 The stock shell writes through one global `shell_stream`. v0.1.0 temporarily
