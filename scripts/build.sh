@@ -68,6 +68,8 @@ case "$VARIANT" in
       patches/0036-usbtmc-split-message-overflow.patch
       patches/0037-config-save-caller-status.patch
       patches/0038-cal-flash-failure-propagation.patch
+      patches/0039-usbtmc-header-staging.patch
+      patches/0040-clearconfig-cal-rebuild.patch
     )
     ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)

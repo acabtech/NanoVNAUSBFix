@@ -156,6 +156,21 @@ Work in progress; entries are added as milestones land.
   previous calibration status/metadata on a failed collect) and the shell/UI
   report `Calibration failed`; `caldata_recall()` checks the empty-slot
   `cal_clear_record()` fallback and restores `cal_status` on failure.
+- Fixed the bulk-OUT parser dropping a 12-byte header that straddled the packet
+  boundary (`0039-usbtmc-header-staging.patch`, issue #79): a previous message
+  ending 1-11 bytes before the 64-byte edge left the next header split across
+  two packets, which the parser dropped as "malformed" and then misparsed,
+  losing a valid command and desyncing the stream. The header tail is now
+  staged and prepended to the next packet.
+- Fixed `clearconfig` exposing erased-flash calibration data as NaN
+  (`0040-clearconfig-cal-rebuild.patch`, issue #78): erasing the whole save
+  area destroyed both ping-pong cal records, but `cal_data` kept pointing at
+  the erased slot with `cal_status` still set, so correction was applied over
+  `0xFFFFFFFF` floats and the next `cal save` could persist a checksum-valid
+  garbage record. `clear_all_config_prop_data()` now clears `cal_status` and
+  rebuilds the cleared working record (`cal_clear_record()`, header from
+  in-RAM `current_props`), returning `-1` on failure; `clearconfig` prints
+  `Config clear failed`.
 - Fixed three data-validity defects (issues #64, #65, #68,
   `0033-data-validity-recall-and-clamp.patch`):
   - SD `.cal` export (`save_cal`) re-checksummed whatever the live flash

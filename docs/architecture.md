@@ -93,6 +93,13 @@ the overlong-command flag across those headers, so an overlong split command
 still receives the same `-223,"Too much data"` error instead of its tail being
 executed as a new command.
 
+A 12-byte header can also straddle the 64-byte packet edge itself: the previous
+message may end 1-11 bytes before the boundary (payload 44 with no padding
+puts the next header at offset 56). The parser stages that tail in a small
+buffer and prepends it to the next packet instead of dropping it as a
+malformed header, so the following command is no longer lost and the bulk-out
+stream cannot desynchronize until an accidental realignment.
+
 ### Shell output routing
 
 The stock shell writes through one global `shell_stream`. v0.1.0 temporarily
@@ -171,7 +178,13 @@ is only ever read while the destination is erased and programmed. Both return
 `-1` when the flash write fails, restoring the previous live calibration
 metadata for a failed collect, and the shell/UI report `Calibration failed`
 instead of claiming success; the empty-slot recall fallback likewise restores
-the old status if clearing the record fails. The record
+the old status if clearing the record fails. `clear_all_config_prop_data()`
+(shell `clearconfig`, SCPI `:VNA:CMD? clearconfig`) erases the whole save area
+including both ping-pong records, so it clears `cal_status` and rebuilds the
+cleared working record through `cal_clear_record()` — header programmed from
+in-RAM `current_props` — instead of leaving `cal_data` pointed at erased
+flash (`0xFFFFFFFF` reads as NaN error terms); it returns `-1` on a failed
+rebuild and the shell reports `Config clear failed`. The record
 layout is byte-identical to the upstream `properties_t` image, so flash slots
 and SD `.cal` files stay compatible with the official firmware.
 

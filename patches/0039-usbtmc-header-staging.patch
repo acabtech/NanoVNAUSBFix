@@ -1,0 +1,97 @@
+--- a/usbtmc.c
++++ b/usbtmc.c
+@@ -76,6 +76,10 @@
+ static bool     usbtmc_msg_bad;
+ static bool     usbtmc_msg_cont;
+ static uint32_t usbtmc_msg_pad;
++/* A 12-byte header can straddle a packet boundary: the tail is staged
++   here until the rest of the header arrives in the next packet. */
++static uint8_t  usbtmc_msg_hdr[12];
++static uint32_t usbtmc_msg_hdr_len;
+ 
+ static void usbtmc_arm_out(USBDriver *usbp) {
+   usbStartReceiveI(usbp, USBTMC_BULK_OUT_EP, usbtmc_out_buf, sizeof(usbtmc_out_buf));
+@@ -95,6 +99,7 @@
+   usbtmc_msg_bad = false;
+   usbtmc_msg_cont = false;
+   usbtmc_msg_pad = 0;
++  usbtmc_msg_hdr_len = 0;
+ }
+ 
+ void usbtmc_configure(USBDriver *usbp) {
+@@ -200,30 +205,34 @@
+       continue;
+     }
+     if (usbtmc_msg_remaining == 0 && !usbtmc_msg_eom) {
+-      /* Looking for a 12-byte USBTMC bulk-out header. */
+-      if (left < 12) {
+-        /* Short header: keep it simple and drop the malformed message. */
+-        usbtmc_msg_bad = true;
+-        usbtmc_msg_cont = false;
+-        left = 0;
++      /* Looking for a 12-byte USBTMC bulk-out header. The previous
++         message can end 1-11 bytes before the packet boundary, so a
++         header can straddle two packets: stage the tail and prepend it
++         to the next packet instead of dropping it. */
++      while (usbtmc_msg_hdr_len < 12 && left > 0) {
++        usbtmc_msg_hdr[usbtmc_msg_hdr_len++] = *p++;
++        left--;
++      }
++      if (usbtmc_msg_hdr_len < 12) {
++        /* Incomplete header: wait for the rest in the next packet. */
+         break;
+       }
+-      if (p[0] == USBTMC_MSG_IN) {
++      const uint8_t *h = usbtmc_msg_hdr;
++      usbtmc_msg_hdr_len = 0;
++      if (h[0] == USBTMC_MSG_IN) {
+         /* REQUEST_DEV_DEP_MSG_IN: the host wants the next response chunk. */
+-        usbtmc_in_tag = p[1];
+-        usbtmc_in_length = (uint32_t)p[4] |
+-                           ((uint32_t)p[5] << 8) |
+-                           ((uint32_t)p[6] << 16) |
+-                           ((uint32_t)p[7] << 24);
++        usbtmc_in_tag = h[1];
++        usbtmc_in_length = (uint32_t)h[4] |
++                           ((uint32_t)h[5] << 8) |
++                           ((uint32_t)h[6] << 16) |
++                           ((uint32_t)h[7] << 24);
+         usbtmc_in_pending = true;
+         if (usbtmc_resp_ready && !usbtmc_tx_busy) {
+           usbtmc_start_response(usbp, usbtmc_in_length);
+         }
+-        p += 12;
+-        left -= 12;
+         continue;
+       }
+-      if (p[0] != USBTMC_MSG_OUT) {
++      if (h[0] != USBTMC_MSG_OUT) {
+         usbtmc_msg_bad = true;
+         usbtmc_msg_cont = false;
+         left = 0;
+@@ -242,11 +251,11 @@
+         usbtmc_cmd_len = 0;
+         usbtmc_cmd_overflow = false;
+       }
+-      usbtmc_msg_remaining = (uint32_t)p[4] |
+-                             ((uint32_t)p[5] << 8) |
+-                             ((uint32_t)p[6] << 16) |
+-                             ((uint32_t)p[7] << 24);
+-      usbtmc_msg_eom = (p[8] & USBTMC_EOM) != 0;
++      usbtmc_msg_remaining = (uint32_t)h[4] |
++                             ((uint32_t)h[5] << 8) |
++                             ((uint32_t)h[6] << 16) |
++                             ((uint32_t)h[7] << 24);
++      usbtmc_msg_eom = (h[8] & USBTMC_EOM) != 0;
+       usbtmc_msg_cont = !usbtmc_msg_eom;
+       /* Alignment padding bytes that follow this payload. */
+       usbtmc_msg_pad = (4u - (usbtmc_msg_remaining % 4u)) % 4u;
+@@ -260,8 +269,6 @@
+         usbtmc_msg_bad = false;
+         usbtmc_msg_cont = false;
+       }
+-      p += 12;
+-      left -= 12;
+       continue;
+     }
+ 
