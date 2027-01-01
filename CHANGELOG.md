@@ -160,6 +160,12 @@ Work in progress; entries are added as milestones land.
 - Fixed TIFF RLE decode writing past the `LCD_WIDTH * 3` row in `spi_buffer`
   (`0034-sd-tiff-rle-bounds.patch`, issue #73): `load_tiff()` now rejects any
   PackBits literal or repeat run that would exceed the row before writing it.
+- Fixed TIFF RLE decode treating the PackBits `-128` (0x80) no-op as a
+  129-byte repeat run (`0042-sd-tiff-rle-nop.patch`, issue #85): `load_tiff()`
+  now reads the count byte alone and skips -128 before reading the value byte,
+  so a TIFF containing no-op packets continues with the following runs instead
+  of decoding 129 bogus pixels or being rejected with `Format err` by the
+  0034 row-bounds check near the row end.
 - Fixed USBTMC command execution clobbering an in-flight response
   (`0035-usbtmc-defer-command-response-pending.patch`, issue #75):
   `usbtmc_process()` now defers a queued command while a previous response is

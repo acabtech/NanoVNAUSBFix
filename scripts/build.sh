@@ -71,6 +71,7 @@ case "$VARIANT" in
       patches/0039-usbtmc-header-staging.patch
       patches/0040-clearconfig-cal-rebuild.patch
       patches/0041-usbtmc-bulkin-pad-ep0-responses.patch
+      patches/0042-sd-tiff-rle-nop.patch
     )
     ARTIFACT="$UNOFFICIAL_ARTIFACT"
     MAKE_ARGS=(TARGET=F072 USBTMC=yes)

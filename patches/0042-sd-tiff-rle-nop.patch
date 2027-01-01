@@ -1,0 +1,17 @@
+--- a/ui.c
++++ b/ui.c
+@@ -1757,9 +1757,12 @@
+-      int8_t data[2]; res = f_read(f, data, 2, &size);  // Read count and value
+-      if (res != FR_OK || size != 2) return "Format err"; // short read: data[] is uninitialized
++      int8_t data[2]; res = f_read(f, data, 1, &size);  // Read count
++      if (res != FR_OK || size != 1) return "Format err"; // short read: count byte missing
+       int count = data[0];                                    // count
++      if (count == -128) continue;                            // PackBits no-op: no value byte follows
++      res = f_read(f, &data[1], 1, &size);                    // Read value
++      if (res != FR_OK || size != 1) return "Format err"; // short read: value byte missing
+       // PackBits runs are count+1 literal bytes when count >= 0, or
+       // 1-count copies of data[1] when count < 0. Reject a run that would
+       // write past the LCD_WIDTH*3-byte row in spi_buffer before touching it.
+       int run = (count >= 0) ? count + 1 : 1 - count;
+       if (run > LCD_WIDTH * 3 - x) return "Format err";
+       buf_8[x++] = data[1];                                   // copy first value
