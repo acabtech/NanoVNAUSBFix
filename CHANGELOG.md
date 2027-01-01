@@ -133,6 +133,30 @@ Work in progress; entries are added as milestones land.
 
 ### Fixed
 
+- Fixed bulk-IN `DEV_DEP_MSG_IN` responses violating the USBTMC 4-byte
+  alignment rule (`0041-usbtmc-bulkin-pad-ep0-responses.patch`, issue #81):
+  `usbtmc_start_response()` transmitted exactly `12 + chunk` bytes, so any
+  response whose payload was not a multiple of 4 (typical ASCII/SCPI replies)
+  produced a misframed bulk-IN transfer that strict hosts flag or desync on.
+  The message is now padded with 0-3 zeroed alignment bytes that are not
+  counted in `bTransferSize` (mirroring the bulk-out padding of
+  `0031-usbtmc-bulkout-pad-overflow.patch`), and a padded transfer that ends
+  exactly on the 64-byte packet boundary is followed by a zero-length packet,
+  because USBTMC §3.3 requires every bulk-IN transfer to end with a short
+  packet that hosts wait for.
+- Fixed `GET_CAPABILITIES` returning a 3-byte stub instead of the fixed
+  24-byte structure (`0041-usbtmc-bulkin-pad-ep0-responses.patch`, issue #82):
+  hosts performing capability discovery got a short, malformed payload and
+  parsed all-zero capabilities or failed the request outright. The response
+  is now the full 24-byte structure: `bStatus` `0x01` (success), reserved
+  byte, `bcdUSBTMC` `0x0100`, zero interface/device capability bytes, and the
+  USB488 fields (`bcdUSB488` `0x0100`, capability bits zero until SRQ,
+  trigger, remote/local, TermChar or indicator-pulse support exists).
+- Fixed `READ_STATUS_BYTE` returning two zero bytes without echoing the tag
+  (`0041-usbtmc-bulkin-pad-ep0-responses.patch`, issue #83): the USB488
+  control request must answer a 3-byte payload of status, requested `bTag`
+  (from `wValue`) and status byte. The firmware now echoes the requested
+  `bTag` and reports a zero status byte until RQS support exists.
 - Fixed TIFF RLE decode writing past the `LCD_WIDTH * 3` row in `spi_buffer`
   (`0034-sd-tiff-rle-bounds.patch`, issue #73): `load_tiff()` now rejects any
   PackBits literal or repeat run that would exceed the row before writing it.
